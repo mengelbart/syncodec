@@ -170,7 +170,9 @@ func validScale(name string, scale float64) error {
 	return nil
 }
 
-// WithScaleB sets the scale of the Laplacian frame size noise. Default: 0.15.
+// WithScaleB sets SCALE_B, the scale of the zero-mean Laplacian distribution
+// of normalized frame size deviations. Zero disables frame size noise.
+// Default: 0.15.
 func WithScaleB(scale float64) StatisticalCodecOption {
 	return func(sc *StatisticalGenerator) error {
 		if err := validScale("frame size noise scale", scale); err != nil {
@@ -181,8 +183,9 @@ func WithScaleB(scale float64) StatisticalCodecOption {
 	}
 }
 
-// WithScaleT sets the scale of the Laplacian frame interval noise. Default:
-// 0.15.
+// WithScaleT sets SCALE_t, the scale of the zero-mean Laplacian distribution
+// of normalized frame interval deviations. Zero disables frame interval noise.
+// Default: 0.15.
 func WithScaleT(scale float64) StatisticalCodecOption {
 	return func(sc *StatisticalGenerator) error {
 		if err := validScale("frame interval noise scale", scale); err != nil {
@@ -194,7 +197,8 @@ func WithScaleT(scale float64) StatisticalCodecOption {
 }
 
 // WithBurstThreshold sets the relative rate change above which a rate update
-// enters the transient state. Default: 0.1.
+// enters the transient state. RFC 8593 does not name this parameter.
+// Default: 0.1.
 func WithBurstThreshold(threshold float64) StatisticalCodecOption {
 	return func(sc *StatisticalGenerator) error {
 		if math.IsNaN(threshold) || threshold < 0 {
@@ -206,7 +210,8 @@ func WithBurstThreshold(threshold float64) StatisticalCodecOption {
 }
 
 // WithReactionLatency sets the encoder reaction latency tau_v, the minimum
-// interval between two applied rate changes. Default: 200 ms.
+// interval between two applied rate changes. Zero applies every request
+// immediately. Default: 200 ms.
 func WithReactionLatency(tau time.Duration) StatisticalCodecOption {
 	return func(sc *StatisticalGenerator) error {
 		if tau < 0 {
@@ -243,7 +248,8 @@ func WithBurstFrameSize(bytes int) StatisticalCodecOption {
 
 // WithBurstFrameSizeFactor sets the transient burst frame size K_B to factor
 // times the reference frame size B0 = R_v/8/FPS of the new target rate. It
-// replaces a fixed size set by WithBurstFrameSize.
+// replaces a fixed size set by WithBurstFrameSize. Default: unset, K_B is the
+// fixed size.
 func WithBurstFrameSizeFactor(factor float64) StatisticalCodecOption {
 	return func(sc *StatisticalGenerator) error {
 		if math.IsNaN(factor) || math.IsInf(factor, 0) || factor <= 0 {
@@ -287,6 +293,8 @@ func WithFrameSizeBounds(minBytes, maxBytes int) StatisticalCodecOption {
 }
 
 // WithSeed sets the seed of the frame size and frame interval noise sources.
+// Generators with equal seeds and inputs produce equal frame sequences.
+// Default: the current time.
 func WithSeed(seed int64) StatisticalCodecOption {
 	return func(sc *StatisticalGenerator) error {
 		sc.seed = seed
@@ -358,8 +366,8 @@ func (g *StatisticalGenerator) FrameInterval() time.Duration {
 }
 
 // RequestKeyFrame makes the next frame start a transient period with a K_B
-// sized frame, regardless of tau and the burst threshold. It does not count as
-// a rate transition for tau.
+// sized frame, regardless of tau_v and the burst threshold. It does not count
+// as a rate transition for tau_v.
 func (g *StatisticalGenerator) RequestKeyFrame() {
 	g.keyFrameRequested = true
 }
@@ -369,8 +377,9 @@ func (g *StatisticalGenerator) clampBitrate(r int) int {
 }
 
 // SetTargetBitrate requests a target bitrate of r bit per second at now,
-// clamped to [R_min, R_max]. A request replaces a pending one that has not
-// taken effect yet.
+// clamped to [R_min, R_max]. It takes effect at now or tau_v after the
+// previous rate transition, whichever is later. A request replaces a pending
+// one that has not taken effect yet.
 func (g *StatisticalGenerator) SetTargetBitrate(now time.Time, r int) {
 	g.applyPendingBitrate(now)
 	if !g.hasPendingBitrate {
@@ -382,7 +391,7 @@ func (g *StatisticalGenerator) SetTargetBitrate(now time.Time, r int) {
 }
 
 // pendingApplyTime returns the time at which the pending request takes
-// effect, the later of the request time and tau after the last transition.
+// effect, the later of the request time and tau_v after the last transition.
 func (g *StatisticalGenerator) pendingApplyTime() (time.Time, bool) {
 	if !g.hasPendingBitrate {
 		return time.Time{}, false
@@ -397,7 +406,7 @@ func (g *StatisticalGenerator) pendingApplyTime() (time.Time, bool) {
 }
 
 // applyPendingBitrate applies the pending bitrate if it takes effect at or
-// before now. Every applied change counts as a transition for tau damping,
+// before now. Every applied change counts as a transition for tau_v damping,
 // but only a relative change above the burst threshold enters the transient
 // state.
 func (g *StatisticalGenerator) applyPendingBitrate(now time.Time) {
@@ -504,8 +513,8 @@ func NewStatisticalCodec(w FrameWriter, opts ...StatisticalCodecOption) (*Statis
 }
 
 // GetTargetBitrate returns the currently applied target bitrate in bit per
-// second. A rate requested by SetTargetBitrate is applied at most once per tau,
-// see GetRequestedTargetBitrate for the latest request.
+// second. Requested rates are applied at most once per tau_v, see
+// GetRequestedTargetBitrate for the latest request.
 func (c *StatisticalCodec) GetTargetBitrate() int {
 	return c.driver.targetBitrate()
 }
@@ -523,14 +532,14 @@ func (c *StatisticalCodec) RateRange() (min, max int) {
 }
 
 // RequestKeyFrame makes the next frame start a transient period with a K_B
-// sized frame, regardless of tau and the burst threshold. It does not count as
-// a rate transition for tau.
+// sized frame, regardless of tau_v and the burst threshold. It does not count
+// as a rate transition for tau_v.
 func (c *StatisticalCodec) RequestKeyFrame() {
 	c.driver.requestKeyFrame()
 }
 
 // SetTargetBitrate requests a target bitrate of r bits per second, clamped to
-// [R_min, R_max]. The latest request is applied at most once per tau.
+// [R_min, R_max]. The latest request is applied at most once per tau_v.
 func (c *StatisticalCodec) SetTargetBitrate(r int) {
 	c.driver.setTargetBitrate(r)
 }

@@ -26,7 +26,7 @@ type PerfectGenerator struct {
 // PerfectCodecOption configures a PerfectCodec or PerfectGenerator.
 type PerfectCodecOption func(*PerfectGenerator) error
 
-// WithPerfectInitialTargetBitrate sets the initial target rate in bit per
+// WithPerfectInitialTargetBitrate sets the initial target rate R_v in bit per
 // second. It is clamped to the rate range. Default: 1 Mbps.
 func WithPerfectInitialTargetBitrate(targetBitrateBps int) PerfectCodecOption {
 	return func(g *PerfectGenerator) error {
@@ -38,7 +38,7 @@ func WithPerfectInitialTargetBitrate(targetBitrateBps int) PerfectCodecOption {
 	}
 }
 
-// WithPerfectFramesPerSecond sets the frame rate. Default: 30.
+// WithPerfectFramesPerSecond sets the frame rate FPS. Default: 30.
 func WithPerfectFramesPerSecond(fps int) PerfectCodecOption {
 	return func(g *PerfectGenerator) error {
 		if fps <= 0 {
