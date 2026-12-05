@@ -9,8 +9,12 @@ type nopWriter struct{}
 
 func (nopWriter) WriteFrame(Frame) {}
 
+const testRMax = 10_000_000
+
+// newTestCodec returns a codec with rate range [defaultRMin, testRMax].
 func newTestCodec(t *testing.T, opts ...StatisticalCodecOption) *StatisticalCodec {
 	t.Helper()
+	opts = append([]StatisticalCodecOption{WithRateRange(defaultRMin, testRMax)}, opts...)
 	c, err := NewStatisticalEncoder(nopWriter{}, opts...)
 	if err != nil {
 		t.Fatal(err)
@@ -26,19 +30,25 @@ func TestBitrateClamping(t *testing.T) {
 	}{
 		{"below", 10_000, defaultRMin},
 		{"min", defaultRMin, defaultRMin},
-		{"inside", 2_000_000, 2_000_000},
+		{"inside", 1_000_000, 1_000_000},
 		{"max", defaultRMax, defaultRMax},
 		{"above", 1_000_000_000, defaultRMax},
 	}
 	for _, tc := range cases {
 		t.Run("initial/"+tc.name, func(t *testing.T) {
-			c := newTestCodec(t, WithInitialTargetBitrate(tc.rate))
+			c, err := NewStatisticalEncoder(nopWriter{}, WithInitialTargetBitrate(tc.rate))
+			if err != nil {
+				t.Fatal(err)
+			}
 			if got := c.GetTargetBitrate(); got != tc.want {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
 		})
 		t.Run("runtime/"+tc.name, func(t *testing.T) {
-			c := newTestCodec(t, WithInitialTargetBitrate(500_000))
+			c, err := NewStatisticalEncoder(nopWriter{}, WithInitialTargetBitrate(500_000))
+			if err != nil {
+				t.Fatal(err)
+			}
 			c.SetTargetBitrate(tc.rate)
 			c.applyPendingBitrate(time.Now())
 			if got := c.GetTargetBitrate(); got != tc.want {

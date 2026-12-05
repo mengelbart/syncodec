@@ -42,7 +42,7 @@ func TestRequestKeyFrameRestartsBurst(t *testing.T) {
 	if f := c.nextFrame(); f.Size != 13_500 {
 		t.Fatalf("got %d bytes, want K_B=13500", f.Size)
 	}
-	steady := 1_000_000 / (8 * c.fps)
+	steady := int(math.Round(1_000_000 / 8.0 / float64(c.fps)))
 	for i := 1; i < c.burstFrameCount; i++ {
 		c.nextFrame()
 	}
@@ -120,7 +120,10 @@ func TestRequestedTargetBitrate(t *testing.T) {
 }
 
 func TestStatisticalCodecRateRange(t *testing.T) {
-	c := newTestCodec(t)
+	c, err := NewStatisticalEncoder(nopWriter{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	lo, hi := c.RateRange()
 	if lo != defaultRMin || hi != defaultRMax {
 		t.Errorf("RateRange = [%v, %v], want [%v, %v]", lo, hi, defaultRMin, defaultRMax)

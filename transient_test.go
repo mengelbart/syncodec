@@ -11,7 +11,7 @@ func (zeroNoise) noise() float64 { return 0 }
 
 func newDeterministicCodec(t *testing.T, rate, burstCount, burstSize int) *StatisticalCodec {
 	t.Helper()
-	c, err := NewStatisticalEncoder(nil, WithInitialTargetBitrate(rate))
+	c, err := NewStatisticalEncoder(nil, WithRateRange(defaultRMin, testRMax), WithInitialTargetBitrate(rate))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestTransientFrameSequence(t *testing.T) {
 				t.Errorf("mean transient frame size %.2f, want B0=%.2f", mean, b0)
 			}
 
-			steady := tc.rate / (8 * c.fps)
+			steady := int(math.Round(b0))
 			for i := 0; i < 5; i++ {
 				f := c.nextFrame()
 				if f.Size != steady {
@@ -84,21 +84,21 @@ func TestTransientSingleFrameBurst(t *testing.T) {
 	if c.remainingBurstFrames != 0 {
 		t.Fatalf("remainingBurstFrames = %d, want 0", c.remainingBurstFrames)
 	}
-	steady := 1_000_000 / (8 * c.fps)
+	steady := int(math.Round(1_000_000 / 8.0 / float64(c.fps)))
 	if f := c.nextFrame(); f.Size != steady {
 		t.Fatalf("got %d bytes, want steady %d", f.Size, steady)
 	}
 }
 
 func TestTransientFrameSizeFloor(t *testing.T) {
-	// K_B exceeds K_d*B0, so reduced frames fall back to the 1 byte floor.
+	// K_B exceeds K_d*B0, so reduced frames fall back to fs_min.
 	c := newDeterministicCodec(t, 150_000, 8, 13_500)
 	c.remainingBurstFrames = c.burstFrameCount
 
 	c.nextFrame()
 	for i := 1; i < 8; i++ {
-		if f := c.nextFrame(); f.Size != 1 {
-			t.Errorf("frame %d: got %d bytes, want 1", i, f.Size)
+		if f := c.nextFrame(); f.Size != defaultFrameSizeMin {
+			t.Errorf("frame %d: got %d bytes, want %d", i, f.Size, defaultFrameSizeMin)
 		}
 	}
 }
