@@ -8,10 +8,10 @@ requested target rate and the rate range, and the frame rate.
 
 Usage:
     SYNCODEC_SCENARIO_OUT=out go test -run Scenario ./...
-    python3 tools/plot_scenarios.py out
-    python3 tools/plot_scenarios.py out -o plots --window 0.5 --format pdf
+    uv run --project tools tools/plot_scenarios.py out
+    uv run --project tools tools/plot_scenarios.py out -o plots --window 0.5 --format pdf
 
-Requires matplotlib.
+Dependencies are declared in tools/pyproject.toml.
 """
 
 import argparse
