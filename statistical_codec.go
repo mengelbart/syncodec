@@ -291,20 +291,6 @@ func WithSeed(seed int64) StatisticalCodecOption {
 	}
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 // NewStatisticalGenerator returns a StatisticalGenerator. It returns an error
 // if an option is invalid.
 func NewStatisticalGenerator(opts ...StatisticalCodecOption) (*StatisticalGenerator, error) {
