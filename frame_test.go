@@ -8,10 +8,17 @@ import (
 
 func TestStatisticalCodecFrameMetadata(t *testing.T) {
 	const burstCount = 4
-	c := newDeterministicCodec(t, 1_000_000, burstCount, 13_500)
+	g := newDeterministicGenerator(t, 1_000_000, burstCount, 13_500)
 
 	for i := uint64(0); i < 3; i++ {
-		f := c.nextFrame()
+		now := at(time.Duration(i) * g.FrameInterval())
+		f := g.Next(now)
+		if !f.Timestamp.Equal(now) {
+			t.Errorf("frame %d: Timestamp = %v, want %v", i, f.Timestamp, now)
+		}
+		if f.Duration != g.FrameInterval() {
+			t.Errorf("frame %d: Duration = %v, want %v", i, f.Duration, g.FrameInterval())
+		}
 		if f.Seq != i {
 			t.Errorf("frame %d: Seq = %d", i, f.Seq)
 		}
@@ -23,10 +30,9 @@ func TestStatisticalCodecFrameMetadata(t *testing.T) {
 		}
 	}
 
-	c.SetTargetBitrate(2_000_000)
-	c.applyPendingBitrate(time.Now())
+	g.SetTargetBitrate(at(100*time.Millisecond), 2_000_000)
 	for i := 0; i < burstCount+2; i++ {
-		f := c.nextFrame()
+		f := g.Next(at(100 * time.Millisecond))
 		if want := uint64(3 + i); f.Seq != want {
 			t.Errorf("frame %d: Seq = %d, want %d", i, f.Seq, want)
 		}

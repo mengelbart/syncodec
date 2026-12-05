@@ -48,11 +48,10 @@ func testConcurrentBitrateUpdates(t *testing.T, c Codec) {
 }
 
 func TestStatisticalCodecConcurrentSetTargetBitrate(t *testing.T) {
-	c, err := NewStatisticalCodec(sizeWriter{}, WithFramesPerSecond(200))
+	c, err := NewStatisticalCodec(sizeWriter{}, WithFramesPerSecond(200), WithReactionLatency(time.Millisecond))
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.tau = time.Millisecond
 	testConcurrentBitrateUpdates(t, c)
 }
 

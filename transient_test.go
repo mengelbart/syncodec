@@ -3,24 +3,8 @@ package syncodec
 import (
 	"math"
 	"testing"
+	"time"
 )
-
-type zeroNoise struct{}
-
-func (zeroNoise) noise() float64 { return 0 }
-
-func newDeterministicCodec(t *testing.T, rate, burstCount, burstSize int) *StatisticalCodec {
-	t.Helper()
-	c, err := NewStatisticalCodec(nil, WithRateRange(defaultRMin, testRMax), WithInitialTargetBitrate(rate))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.burstFrameCount = burstCount
-	c.burstFrameSize = burstSize
-	c.frameSizeNoiser = zeroNoise{}
-	c.frameDurationNoiser = zeroNoise{}
-	return c
-}
 
 func TestTransientFrameSequence(t *testing.T) {
 	cases := []struct {
@@ -35,19 +19,23 @@ func TestTransientFrameSequence(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := newDeterministicCodec(t, tc.rate, tc.burstCount, tc.burstSize)
-			c.remainingBurstFrames = c.burstFrameCount
+			g := newDeterministicGenerator(t, tc.rate/2, tc.burstCount, tc.burstSize)
+			t0 := g.FrameInterval()
 
-			b0 := float64(tc.rate) / 8.0 / float64(c.fps)
+			b0 := float64(tc.rate) / 8.0 / float64(g.fps)
 			if float64(tc.burstSize) > float64(tc.burstCount)*b0 {
 				t.Fatalf("test case requires K_B <= K_d*B0")
 			}
 			wantRest := int(math.Round((float64(tc.burstCount)*b0 - float64(tc.burstSize)) / float64(tc.burstCount-1)))
 
+			g.SetTargetBitrate(epoch, tc.rate)
 			total := 0
 			for i := 0; i < tc.burstCount; i++ {
-				f := c.nextFrame()
+				f := g.Next(at(time.Duration(i) * t0))
 				total += f.Size
+				if f.KeyFrame != (i == 0) {
+					t.Errorf("frame %d: KeyFrame = %t", i, f.KeyFrame)
+				}
 				if i == 0 && f.Size != tc.burstSize {
 					t.Errorf("frame 0: got %d bytes, want K_B=%d", f.Size, tc.burstSize)
 				}
@@ -55,19 +43,19 @@ func TestTransientFrameSequence(t *testing.T) {
 					t.Errorf("frame %d: got %d bytes, want %d", i, f.Size, wantRest)
 				}
 			}
-			if c.remainingBurstFrames != 0 {
-				t.Errorf("remainingBurstFrames = %d after burst, want 0", c.remainingBurstFrames)
+			if g.remainingBurstFrames != 0 {
+				t.Errorf("remainingBurstFrames = %d after burst, want 0", g.remainingBurstFrames)
 			}
-			mean := float64(total) / float64(tc.burstCount)
-			if math.Abs(mean-b0) > 1 {
-				t.Errorf("mean transient frame size %.2f, want B0=%.2f", mean, b0)
+			burstRate := float64(total) * 8 / (float64(tc.burstCount) * t0.Seconds())
+			if math.Abs(burstRate-float64(tc.rate))/float64(tc.rate) > 0.001 {
+				t.Errorf("mean rate over burst %.0f bps, want R_v=%d", burstRate, tc.rate)
 			}
 
 			steady := int(math.Round(b0))
 			for i := 0; i < 5; i++ {
-				f := c.nextFrame()
-				if f.Size != steady {
-					t.Errorf("steady frame %d: got %d bytes, want %d", i, f.Size, steady)
+				f := g.Next(at(time.Duration(tc.burstCount+i) * t0))
+				if f.Size != steady || f.KeyFrame {
+					t.Errorf("steady frame %d: got %d bytes key=%t, want %d", i, f.Size, f.KeyFrame, steady)
 				}
 			}
 		})
@@ -75,30 +63,45 @@ func TestTransientFrameSequence(t *testing.T) {
 }
 
 func TestTransientSingleFrameBurst(t *testing.T) {
-	c := newDeterministicCodec(t, 1_000_000, 1, 13_500)
-	c.remainingBurstFrames = c.burstFrameCount
+	g := newDeterministicGenerator(t, 1_000_000, 1, 13_500)
+	g.RequestKeyFrame()
 
-	if f := c.nextFrame(); f.Size != 13_500 {
-		t.Fatalf("got %d bytes, want K_B=13500", f.Size)
+	if f := g.Next(epoch); f.Size != 13_500 || !f.KeyFrame {
+		t.Fatalf("got %d bytes key=%t, want K_B=13500 key frame", f.Size, f.KeyFrame)
 	}
-	if c.remainingBurstFrames != 0 {
-		t.Fatalf("remainingBurstFrames = %d, want 0", c.remainingBurstFrames)
+	if g.remainingBurstFrames != 0 {
+		t.Fatalf("remainingBurstFrames = %d, want 0", g.remainingBurstFrames)
 	}
-	steady := int(math.Round(1_000_000 / 8.0 / float64(c.fps)))
-	if f := c.nextFrame(); f.Size != steady {
+	steady := int(math.Round(1_000_000 / 8.0 / float64(g.fps)))
+	if f := g.Next(at(g.FrameInterval())); f.Size != steady {
 		t.Fatalf("got %d bytes, want steady %d", f.Size, steady)
 	}
 }
 
 func TestTransientFrameSizeFloor(t *testing.T) {
 	// K_B exceeds K_d*B0, so reduced frames fall back to fs_min.
-	c := newDeterministicCodec(t, 150_000, 8, 13_500)
-	c.remainingBurstFrames = c.burstFrameCount
+	g := newDeterministicGenerator(t, 150_000, 8, 13_500)
+	g.RequestKeyFrame()
 
-	c.nextFrame()
+	g.Next(epoch)
 	for i := 1; i < 8; i++ {
-		if f := c.nextFrame(); f.Size != defaultFrameSizeMin {
+		if f := g.Next(epoch); f.Size != defaultFrameSizeMin {
 			t.Errorf("frame %d: got %d bytes, want %d", i, f.Size, defaultFrameSizeMin)
+		}
+	}
+}
+
+func TestTransientNoSizeNoise(t *testing.T) {
+	g := newTestGenerator(t, WithInitialTargetBitrate(1_000_000), WithScaleB(1))
+	g.RequestKeyFrame()
+	b0 := 1_000_000 / 8.0 / float64(g.fps)
+	want := int(math.Round((8*b0 - defaultBurstFrameSize) / 7))
+	if f := g.Next(epoch); f.Size != defaultBurstFrameSize {
+		t.Errorf("frame 0: got %d bytes, want K_B=%d", f.Size, defaultBurstFrameSize)
+	}
+	for i := 1; i < 8; i++ {
+		if f := g.Next(epoch); f.Size != want {
+			t.Errorf("frame %d: got %d bytes, want %d", i, f.Size, want)
 		}
 	}
 }

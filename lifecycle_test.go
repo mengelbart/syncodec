@@ -7,7 +7,7 @@ import (
 
 func lifecycleCodecs(t *testing.T) map[string]func() Codec {
 	return map[string]func() Codec{
-		"statistical": func() Codec { return newTestCodec(t) },
+		"statistical": func() Codec { return newTestCodec(t, nopWriter{}) },
 		"perfect":     func() Codec { return newTestPerfectCodec(t, nopWriter{}) },
 	}
 }

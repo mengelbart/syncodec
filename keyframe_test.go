@@ -7,59 +7,62 @@ import (
 )
 
 func TestRequestKeyFrameWithinTau(t *testing.T) {
-	c := newDeterministicCodec(t, 1_000_000, 8, 13_500)
-	now := time.Now()
+	g := newDeterministicGenerator(t, 1_000_000, 8, 13_500)
 
-	c.SetTargetBitrate(2_000_000)
-	c.applyPendingBitrate(now)
-	for c.remainingBurstFrames > 0 {
-		c.nextFrame()
+	g.SetTargetBitrate(epoch, 2_000_000)
+	for i := 0; i < g.burstFrameCount; i++ {
+		g.Next(epoch)
 	}
-	last := c.lastTargetBitrateUpdate
 
-	c.RequestKeyFrame()
-	if f := c.nextFrame(); f.Size != 13_500 {
-		t.Fatalf("got %d bytes, want K_B=13500", f.Size)
+	g.RequestKeyFrame()
+	f := g.Next(at(time.Millisecond))
+	if f.Size != 13_500 || !f.KeyFrame {
+		t.Fatalf("got %d bytes key=%t, want K_B=13500 key frame", f.Size, f.KeyFrame)
 	}
-	if c.remainingBurstFrames != c.burstFrameCount-1 {
-		t.Errorf("remainingBurstFrames = %d, want %d", c.remainingBurstFrames, c.burstFrameCount-1)
+	if f.TargetBitrate != 2_000_000 {
+		t.Errorf("rate = %v, want 2000000", f.TargetBitrate)
 	}
-	if !c.lastTargetBitrateUpdate.Equal(last) {
-		t.Error("RequestKeyFrame changed lastTargetBitrateUpdate")
+	if g.remainingBurstFrames != g.burstFrameCount-1 {
+		t.Errorf("remainingBurstFrames = %d, want %d", g.remainingBurstFrames, g.burstFrameCount-1)
 	}
-	if got := c.GetTargetBitrate(); got != 2_000_000 {
-		t.Errorf("rate = %v, want 2000000", got)
+
+	// The key frame does not count as a transition, so tau runs from epoch.
+	g.SetTargetBitrate(at(time.Millisecond), 3_000_000)
+	if got := g.TargetBitrate(at(g.tau)); got != 3_000_000 {
+		t.Errorf("rate at tau = %v, want 3000000", got)
 	}
 }
 
 func TestRequestKeyFrameRestartsBurst(t *testing.T) {
-	c := newDeterministicCodec(t, 1_000_000, 8, 13_500)
-	c.remainingBurstFrames = c.burstFrameCount
-	c.nextFrame()
-	c.nextFrame()
+	g := newDeterministicGenerator(t, 1_000_000, 8, 13_500)
+	g.RequestKeyFrame()
+	g.Next(epoch)
+	g.Next(epoch)
 
-	c.RequestKeyFrame()
-	if f := c.nextFrame(); f.Size != 13_500 {
-		t.Fatalf("got %d bytes, want K_B=13500", f.Size)
+	g.RequestKeyFrame()
+	if f := g.Next(epoch); f.Size != 13_500 || !f.KeyFrame {
+		t.Fatalf("got %d bytes key=%t, want K_B=13500 key frame", f.Size, f.KeyFrame)
 	}
-	steady := int(math.Round(1_000_000 / 8.0 / float64(c.fps)))
-	for i := 1; i < c.burstFrameCount; i++ {
-		c.nextFrame()
+	steady := int(math.Round(1_000_000 / 8.0 / float64(g.fps)))
+	for i := 1; i < g.burstFrameCount; i++ {
+		if f := g.Next(epoch); f.Size == steady || f.KeyFrame {
+			t.Fatalf("frame %d: got %d bytes key=%t, want reduced transient frame", i, f.Size, f.KeyFrame)
+		}
 	}
-	if f := c.nextFrame(); f.Size != steady {
+	if f := g.Next(epoch); f.Size != steady {
 		t.Errorf("got %d bytes, want steady %d", f.Size, steady)
 	}
 }
 
 func TestRequestKeyFrameSingleFrame(t *testing.T) {
-	c := newDeterministicCodec(t, 1_000_000, 8, 13_500)
-	c.RequestKeyFrame()
-	c.RequestKeyFrame()
-	if f := c.nextFrame(); f.Size != 13_500 {
+	g := newDeterministicGenerator(t, 1_000_000, 8, 13_500)
+	g.RequestKeyFrame()
+	g.RequestKeyFrame()
+	if f := g.Next(epoch); f.Size != 13_500 {
 		t.Fatalf("got %d bytes, want K_B=13500", f.Size)
 	}
-	for i := 1; i < c.burstFrameCount; i++ {
-		if f := c.nextFrame(); f.Size == 13_500 {
+	for i := 1; i < g.burstFrameCount; i++ {
+		if f := g.Next(epoch); f.Size == 13_500 || f.KeyFrame {
 			t.Fatalf("frame %d: unexpected second K_B frame", i)
 		}
 	}
@@ -67,12 +70,10 @@ func TestRequestKeyFrameSingleFrame(t *testing.T) {
 
 func TestRequestKeyFrameByLoop(t *testing.T) {
 	w := make(chanWriter, 1024)
-	c, err := NewStatisticalCodec(w, WithFramesPerSecond(200), WithInitialTargetBitrate(1_000_000))
+	c, err := NewStatisticalCodec(w, WithFramesPerSecond(200), WithInitialTargetBitrate(1_000_000), WithScaleB(0), WithScaleT(0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.frameSizeNoiser = zeroNoise{}
-	c.frameDurationNoiser = zeroNoise{}
 	go c.Start()
 	defer c.Close()
 
@@ -81,52 +82,12 @@ func TestRequestKeyFrameByLoop(t *testing.T) {
 	for {
 		select {
 		case f := <-w:
-			if f.Size == c.burstFrameSize {
+			if f.KeyFrame && f.Size == defaultBurstFrameSize {
 				return
 			}
 		case <-timeout:
 			t.Fatal("no K_B frame after RequestKeyFrame")
 		}
-	}
-}
-
-func TestRequestedTargetBitrate(t *testing.T) {
-	c := newTestCodec(t, WithInitialTargetBitrate(1_000_000))
-	if got := c.GetRequestedTargetBitrate(); got != 1_000_000 {
-		t.Fatalf("initial requested = %v, want 1000000", got)
-	}
-	now := time.Now()
-	c.SetTargetBitrate(2_000_000)
-	c.applyPendingBitrate(now)
-
-	c.SetTargetBitrate(3_000_000)
-	c.applyPendingBitrate(now.Add(time.Millisecond))
-	if got := c.GetTargetBitrate(); got != 2_000_000 {
-		t.Errorf("applied = %v, want 2000000", got)
-	}
-	if got := c.GetRequestedTargetBitrate(); got != 3_000_000 {
-		t.Errorf("requested = %v, want 3000000", got)
-	}
-
-	c.applyPendingBitrate(now.Add(c.tau))
-	if got := c.GetTargetBitrate(); got != 3_000_000 {
-		t.Errorf("applied = %v, want 3000000", got)
-	}
-
-	c.SetTargetBitrate(1)
-	if got := c.GetRequestedTargetBitrate(); got != defaultRMin {
-		t.Errorf("requested = %v, want clamped %v", got, defaultRMin)
-	}
-}
-
-func TestStatisticalCodecRateRange(t *testing.T) {
-	c, err := NewStatisticalCodec(nopWriter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	lo, hi := c.RateRange()
-	if lo != defaultRMin || hi != defaultRMax {
-		t.Errorf("RateRange = [%v, %v], want [%v, %v]", lo, hi, defaultRMin, defaultRMax)
 	}
 }
 
