@@ -1,6 +1,7 @@
 package syncodec
 
 import (
+	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -8,6 +9,8 @@ import (
 
 var _ Codec = (*PerfectCodec)(nil)
 
+// PerfectCodec emits frames of exactly the target rate at a constant frame
+// rate.
 type PerfectCodec struct {
 	writer FrameWriter
 
@@ -20,13 +23,47 @@ type PerfectCodec struct {
 	closeOnce sync.Once
 }
 
-func NewPerfectCodec(writer FrameWriter, targetBitrateBps int) *PerfectCodec {
-	return &PerfectCodec{
-		writer:           writer,
-		targetBitrateBps: targetBitrateBps,
-		fps:              30,
+// PerfectCodecOption configures a PerfectCodec.
+type PerfectCodecOption func(*PerfectCodec) error
+
+// WithPerfectInitialTargetBitrate sets the initial target rate in bit per
+// second. Default: 1 Mbps.
+func WithPerfectInitialTargetBitrate(targetBitrateBps int) PerfectCodecOption {
+	return func(c *PerfectCodec) error {
+		if targetBitrateBps <= 0 {
+			return fmt.Errorf("initial target bitrate must be positive, got %d", targetBitrateBps)
+		}
+		c.targetBitrateBps = targetBitrateBps
+		return nil
+	}
+}
+
+// WithPerfectFramesPerSecond sets the frame rate. Default: 30.
+func WithPerfectFramesPerSecond(fps int) PerfectCodecOption {
+	return func(c *PerfectCodec) error {
+		if fps <= 0 {
+			return fmt.Errorf("frames per second must be positive, got %d", fps)
+		}
+		c.fps = fps
+		return nil
+	}
+}
+
+// NewPerfectCodec returns a PerfectCodec that writes frames to w. It returns
+// an error if an option is invalid.
+func NewPerfectCodec(w FrameWriter, opts ...PerfectCodecOption) (*PerfectCodec, error) {
+	c := &PerfectCodec{
+		writer:           w,
+		targetBitrateBps: defaultTargetBitrateBps,
+		fps:              defaultFPS,
 		done:             make(chan struct{}),
 	}
+	for _, opt := range opts {
+		if err := opt(c); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
 }
 
 // GetTargetBitrate returns the current target bitrate in bit per second.

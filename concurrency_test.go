@@ -48,7 +48,7 @@ func testConcurrentBitrateUpdates(t *testing.T, c Codec) {
 }
 
 func TestStatisticalCodecConcurrentSetTargetBitrate(t *testing.T) {
-	c, err := NewStatisticalEncoder(sizeWriter{}, WithFramesPerSecond(200))
+	c, err := NewStatisticalCodec(sizeWriter{}, WithFramesPerSecond(200))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,6 @@ func TestStatisticalCodecConcurrentSetTargetBitrate(t *testing.T) {
 }
 
 func TestPerfectCodecConcurrentSetTargetBitrate(t *testing.T) {
-	c := NewPerfectCodec(sizeWriter{}, 1_000_000)
-	c.fps = 200
+	c := newTestPerfectCodec(t, sizeWriter{}, WithPerfectFramesPerSecond(200))
 	testConcurrentBitrateUpdates(t, c)
 }

@@ -94,7 +94,7 @@ func checkTimeline(t *testing.T, frames []Frame, rate int) {
 
 func TestStatisticalCodecFrameTimeline(t *testing.T) {
 	w := make(chanWriter, 64)
-	c, err := NewStatisticalEncoder(w, WithFramesPerSecond(200), WithInitialTargetBitrate(1_000_000))
+	c, err := NewStatisticalCodec(w, WithFramesPerSecond(200), WithInitialTargetBitrate(1_000_000))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,8 +103,7 @@ func TestStatisticalCodecFrameTimeline(t *testing.T) {
 
 func TestPerfectCodecFrameTimeline(t *testing.T) {
 	w := make(chanWriter, 64)
-	c := NewPerfectCodec(w, 1_000_000)
-	c.fps = 200
+	c := newTestPerfectCodec(t, w, WithPerfectFramesPerSecond(200))
 	frames := collectFrames(t, c, w, 20)
 	checkTimeline(t, frames, 1_000_000)
 	for i, f := range frames {

@@ -136,6 +136,7 @@ type StatisticalCodec struct {
 	closeOnce sync.Once
 }
 
+// StatisticalCodecOption configures a StatisticalCodec.
 type StatisticalCodecOption func(*StatisticalCodec) error
 
 // WithInitialTargetBitrate sets the initial target rate R_v in bit per second.
@@ -306,7 +307,9 @@ func max(a, b int) int {
 	return b
 }
 
-func NewStatisticalEncoder(w FrameWriter, opts ...StatisticalCodecOption) (*StatisticalCodec, error) {
+// NewStatisticalCodec returns a StatisticalCodec that writes frames to w. It
+// returns an error if an option is invalid.
+func NewStatisticalCodec(w FrameWriter, opts ...StatisticalCodecOption) (*StatisticalCodec, error) {
 	sc := &StatisticalCodec{
 		targetBitrateBps:        defaultTargetBitrateBps,
 		fps:                     defaultFPS,
@@ -389,7 +392,7 @@ func (c *StatisticalCodec) clampBitrate(r int) int {
 }
 
 // SetTargetBitrate requests a target bitrate of r bits per second, clamped to
-// [c.rMin, c.rMax]. The encoder loop applies the latest request at most once
+// [R_min, R_max]. The encoder loop applies the latest request at most once
 // per tau.
 func (c *StatisticalCodec) SetTargetBitrate(r int) {
 	c.targetBitrateLock.Lock()

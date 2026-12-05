@@ -40,7 +40,7 @@ func TestInvalidOptions(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := NewStatisticalEncoder(nopWriter{}, tc.opts...); err == nil {
+			if _, err := NewStatisticalCodec(nopWriter{}, tc.opts...); err == nil {
 				t.Error("expected error")
 			}
 		})
@@ -48,7 +48,7 @@ func TestInvalidOptions(t *testing.T) {
 }
 
 func TestValidOptions(t *testing.T) {
-	c, err := NewStatisticalEncoder(nopWriter{},
+	c, err := NewStatisticalCodec(nopWriter{},
 		WithRateRange(500_000, 5_000_000),
 		WithInitialTargetBitrate(5_000_000),
 		WithFramesPerSecond(60),
@@ -86,7 +86,7 @@ func TestBurstFrameSizeFactor(t *testing.T) {
 }
 
 func TestFrameSizeBounds(t *testing.T) {
-	c, err := NewStatisticalEncoder(nopWriter{},
+	c, err := NewStatisticalCodec(nopWriter{},
 		WithFrameSizeBounds(4_000, 4_300),
 		WithBurstFrameSize(4_100),
 		WithScaleB(2),
@@ -106,7 +106,7 @@ func TestFrameSizeBounds(t *testing.T) {
 }
 
 func TestFrameIntervalNonNegative(t *testing.T) {
-	c, err := NewStatisticalEncoder(nopWriter{}, WithScaleT(5), WithSeed(1))
+	c, err := NewStatisticalCodec(nopWriter{}, WithScaleT(5), WithSeed(1))
 	if err != nil {
 		t.Fatal(err)
 	}

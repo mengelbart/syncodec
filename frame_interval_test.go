@@ -7,7 +7,7 @@ import (
 
 func TestFrameInterval(t *testing.T) {
 	for _, fps := range []int{30, 60} {
-		c, err := NewStatisticalEncoder(nil, WithFramesPerSecond(fps))
+		c, err := NewStatisticalCodec(nil, WithFramesPerSecond(fps))
 		if err != nil {
 			t.Fatal(err)
 		}

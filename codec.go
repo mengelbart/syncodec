@@ -42,6 +42,7 @@ func (f Frame) String() string {
 		f.Seq, f.Timestamp.Format(time.RFC3339Nano), f.Size, f.KeyFrame, f.TargetBitrate, f.Duration)
 }
 
+// Codec is a synthetic video encoder that emits frames to a FrameWriter.
 type Codec interface {
 	// GetTargetBitrate returns the target bitrate in bit per second that the
 	// encoder currently produces frames for.
@@ -72,6 +73,7 @@ type Codec interface {
 	Close() error
 }
 
+// FrameWriter receives the frames emitted by a Codec.
 type FrameWriter interface {
 	WriteFrame(Frame)
 }

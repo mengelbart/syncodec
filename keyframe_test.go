@@ -67,7 +67,7 @@ func TestRequestKeyFrameSingleFrame(t *testing.T) {
 
 func TestRequestKeyFrameByLoop(t *testing.T) {
 	w := make(chanWriter, 1024)
-	c, err := NewStatisticalEncoder(w, WithFramesPerSecond(200), WithInitialTargetBitrate(1_000_000))
+	c, err := NewStatisticalCodec(w, WithFramesPerSecond(200), WithInitialTargetBitrate(1_000_000))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestRequestedTargetBitrate(t *testing.T) {
 }
 
 func TestStatisticalCodecRateRange(t *testing.T) {
-	c, err := NewStatisticalEncoder(nopWriter{})
+	c, err := NewStatisticalCodec(nopWriter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestStatisticalCodecRateRange(t *testing.T) {
 }
 
 func TestPerfectCodecInterfaceExtensions(t *testing.T) {
-	c := NewPerfectCodec(nopWriter{}, 1_000_000)
+	c := newTestPerfectCodec(t, nopWriter{})
 	c.SetTargetBitrate(2_000_000)
 	if got := c.GetRequestedTargetBitrate(); got != 2_000_000 {
 		t.Errorf("requested = %v, want 2000000", got)

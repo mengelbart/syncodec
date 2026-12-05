@@ -15,7 +15,7 @@ const testRMax = 10_000_000
 func newTestCodec(t *testing.T, opts ...StatisticalCodecOption) *StatisticalCodec {
 	t.Helper()
 	opts = append([]StatisticalCodecOption{WithRateRange(defaultRMin, testRMax)}, opts...)
-	c, err := NewStatisticalEncoder(nopWriter{}, opts...)
+	c, err := NewStatisticalCodec(nopWriter{}, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestBitrateClamping(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run("initial/"+tc.name, func(t *testing.T) {
-			c, err := NewStatisticalEncoder(nopWriter{}, WithInitialTargetBitrate(tc.rate))
+			c, err := NewStatisticalCodec(nopWriter{}, WithInitialTargetBitrate(tc.rate))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -45,7 +45,7 @@ func TestBitrateClamping(t *testing.T) {
 			}
 		})
 		t.Run("runtime/"+tc.name, func(t *testing.T) {
-			c, err := NewStatisticalEncoder(nopWriter{}, WithInitialTargetBitrate(500_000))
+			c, err := NewStatisticalCodec(nopWriter{}, WithInitialTargetBitrate(500_000))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,7 +154,7 @@ func TestSmallChangeIsDamped(t *testing.T) {
 }
 
 func TestWithBurstThresholdNegative(t *testing.T) {
-	if _, err := NewStatisticalEncoder(nopWriter{}, WithBurstThreshold(-1)); err == nil {
+	if _, err := NewStatisticalCodec(nopWriter{}, WithBurstThreshold(-1)); err == nil {
 		t.Error("expected error")
 	}
 }

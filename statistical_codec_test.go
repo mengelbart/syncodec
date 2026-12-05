@@ -33,7 +33,7 @@ func TestLaplaceNoiseDistribution(t *testing.T) {
 
 func frameSequence(t *testing.T, n int, opts ...StatisticalCodecOption) []Frame {
 	t.Helper()
-	c, err := NewStatisticalEncoder(nopWriter{}, opts...)
+	c, err := NewStatisticalCodec(nopWriter{}, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestStatisticalCodecDifferentSeedsDiffer(t *testing.T) {
 }
 
 func TestStatisticalCodecIndependentNoiseSources(t *testing.T) {
-	c, err := NewStatisticalEncoder(nopWriter{})
+	c, err := NewStatisticalCodec(nopWriter{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,7 +25,7 @@ func TestFrameRateWithStallingWriter(t *testing.T) {
 	)
 	cases := map[string]func(w FrameWriter) Codec{
 		"statistical": func(w FrameWriter) Codec {
-			c, err := NewStatisticalEncoder(w, WithFramesPerSecond(fps))
+			c, err := NewStatisticalCodec(w, WithFramesPerSecond(fps))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -33,9 +33,7 @@ func TestFrameRateWithStallingWriter(t *testing.T) {
 			return c
 		},
 		"perfect": func(w FrameWriter) Codec {
-			c := NewPerfectCodec(w, 1_000_000)
-			c.fps = fps
-			return c
+			return newTestPerfectCodec(t, w, WithPerfectFramesPerSecond(fps))
 		},
 	}
 	for name, newCodec := range cases {

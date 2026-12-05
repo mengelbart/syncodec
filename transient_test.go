@@ -11,7 +11,7 @@ func (zeroNoise) noise() float64 { return 0 }
 
 func newDeterministicCodec(t *testing.T, rate, burstCount, burstSize int) *StatisticalCodec {
 	t.Helper()
-	c, err := NewStatisticalEncoder(nil, WithRateRange(defaultRMin, testRMax), WithInitialTargetBitrate(rate))
+	c, err := NewStatisticalCodec(nil, WithRateRange(defaultRMin, testRMax), WithInitialTargetBitrate(rate))
 	if err != nil {
 		t.Fatal(err)
 	}
