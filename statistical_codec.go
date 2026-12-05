@@ -271,23 +271,18 @@ func (c *StatisticalCodec) applyPendingBitrate(now time.Time) time.Duration {
 func (c *StatisticalCodec) nextFrame() Frame {
 	duration := time.Duration((1.0/float64(c.fps))*1000.0) * time.Millisecond
 
-	if c.remainingBurstFrames == c.burstFrameCount {
+	if c.remainingBurstFrames > 0 {
+		size := c.transientFrameSize()
+		c.remainingBurstFrames--
+		// Transient frames get interval noise but no size noise.
+		noisedDuration := math.Max(0, float64(duration)*(1-c.frameDurationNoiser.noise()))
 		return Frame{
-			Content:  make([]byte, c.burstFrameSize),
-			Duration: duration,
+			Content:  make([]byte, size),
+			Duration: time.Duration(noisedDuration),
 		}
 	}
 
 	bytesPerFrame := c.targetBitrateBps / (8.0 * c.fps)
-
-	if c.remainingBurstFrames > 0 {
-		size := (c.targetBitrateBps * c.burstFrameCount) / (c.burstFrameSize + (c.burstFrameCount - 1))
-
-		return Frame{
-			Content:  make([]byte, size),
-			Duration: duration,
-		}
-	}
 
 	noisedBytesPerFrame := math.Max(1, float64(bytesPerFrame)*(1-c.frameSizeNoiser.noise()))
 	noisedDuration := math.Max(0, float64(duration)*(1-c.frameDurationNoiser.noise()))
@@ -296,6 +291,17 @@ func (c *StatisticalCodec) nextFrame() Frame {
 		Content:  make([]byte, int(noisedBytesPerFrame)),
 		Duration: time.Duration(noisedDuration),
 	}
+}
+
+// transientFrameSize returns the size in bytes of the current transient frame:
+// K_B for the first frame, then max(1, (K_d*B0 - K_B)/(K_d-1)).
+func (c *StatisticalCodec) transientFrameSize() int {
+	if c.remainingBurstFrames == c.burstFrameCount || c.burstFrameCount <= 1 {
+		return c.burstFrameSize
+	}
+	b0 := float64(c.targetBitrateBps) / 8.0 / float64(c.fps)
+	rest := (float64(c.burstFrameCount)*b0 - float64(c.burstFrameSize)) / float64(c.burstFrameCount-1)
+	return max(1, int(math.Round(rest)))
 }
 
 // Run starts the StatisticalCodec
