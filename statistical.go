@@ -65,6 +65,8 @@ type StatisticalGenerator struct {
 
 	frameSizeNoiser     noiser
 	frameDurationNoiser noiser
+
+	obs Observer
 }
 
 // NewStatisticalGenerator returns a StatisticalGenerator configured by
@@ -88,6 +90,7 @@ func NewStatisticalGeneratorFromConfig(cfg Config) (*StatisticalGenerator, error
 		cfg:                 cfg,
 		frameSizeNoiser:     newLaplaceNoise(cfg.Seed, 0, cfg.ScaleB),
 		frameDurationNoiser: newLaplaceNoise(cfg.Seed, 1, cfg.ScaleT),
+		obs:                 observerOrNop(cfg.Observer),
 	}
 	g.targetBitrateBps = g.clampBitrate(cfg.TargetBitrate)
 	g.pendingBitrateBps = g.targetBitrateBps
@@ -181,8 +184,18 @@ func (g *StatisticalGenerator) applyPendingBitrate(now time.Duration) {
 	g.targetBitrateBps = rate
 	g.lastTransition = at
 	g.hasTransition = true
+	g.obs.OnRateApplied(at, old, rate)
 	if math.Abs(float64(rate-old))/float64(old) > g.cfg.BurstThreshold {
-		g.remainingBurstFrames = g.cfg.BurstFrames
+		g.startBurst(at)
+	}
+}
+
+// startBurst starts a transient period of K_d frames at time at.
+func (g *StatisticalGenerator) startBurst(at time.Duration) {
+	steady := g.remainingBurstFrames == 0
+	g.remainingBurstFrames = g.cfg.BurstFrames
+	if steady {
+		g.obs.OnStateChange(at, StateTransient)
 	}
 }
 
@@ -208,7 +221,7 @@ func (g *StatisticalGenerator) Next(now time.Duration) Frame {
 	g.applyPendingBitrate(now)
 	if g.keyFrameRequested {
 		g.keyFrameRequested = false
-		g.remainingBurstFrames = g.cfg.BurstFrames
+		g.startBurst(now)
 	}
 
 	f := Frame{
@@ -224,11 +237,16 @@ func (g *StatisticalGenerator) Next(now time.Duration) Frame {
 		g.remainingBurstFrames--
 		// Transient frames get interval noise but no size noise.
 		f.Duration = g.noisedInterval()
+		g.obs.OnFrame(f)
+		if g.remainingBurstFrames == 0 {
+			g.obs.OnStateChange(now, StateSteady)
+		}
 		return f
 	}
 
 	f.Size = g.clampFrameSize(g.referenceFrameSize() * (1 - g.frameSizeNoiser.noise()))
 	f.Duration = g.noisedInterval()
+	g.obs.OnFrame(f)
 	return f
 }
 

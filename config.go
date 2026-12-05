@@ -93,6 +93,10 @@ type Config struct {
 	// Seed seeds the noise sources. Models with equal configs and inputs
 	// produce equal frame sequences. Default: the current time.
 	Seed int64
+
+	// Observer receives model events. It is not an RFC 8593 parameter and
+	// Validate ignores it. Default: nil, no events.
+	Observer Observer
 }
 
 // DefaultConfig returns the RFC 8593 example parameters with a seed from the
@@ -239,6 +243,11 @@ func WithFrameSizeBounds(minBytes, maxBytes int) Option {
 		c.FrameSizeMin = minBytes
 		c.FrameSizeMax = maxBytes
 	}
+}
+
+// WithObserver sets Config.Observer.
+func WithObserver(o Observer) Option {
+	return func(c *Config) { c.Observer = o }
 }
 
 // WithSeed sets Config.Seed.

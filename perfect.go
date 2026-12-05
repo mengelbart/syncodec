@@ -8,8 +8,8 @@ var _ Generator = (*PerfectGenerator)(nil)
 // rate whose sizes add up to exactly the target rate. The target rate is
 // clamped to [R_min, R_max] and takes effect immediately.
 //
-// It uses Config.TargetBitrate, FPS, RMin and RMax and ignores the other
-// fields.
+// It uses Config.TargetBitrate, FPS, RMin, RMax and Observer and ignores the
+// other fields. It stays in StateSteady.
 type PerfectGenerator struct {
 	cfg Config
 
@@ -20,6 +20,8 @@ type PerfectGenerator struct {
 
 	// sequence number of the next frame
 	seq uint64
+
+	obs Observer
 }
 
 // NewPerfectGenerator returns a PerfectGenerator configured by DefaultConfig
@@ -38,7 +40,7 @@ func NewPerfectGeneratorFromConfig(cfg Config) (*PerfectGenerator, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	g := &PerfectGenerator{cfg: cfg}
+	g := &PerfectGenerator{cfg: cfg, obs: observerOrNop(cfg.Observer)}
 	g.targetBitrateBps = g.clampBitrate(cfg.TargetBitrate)
 	return g, nil
 }
@@ -77,8 +79,12 @@ func (g *PerfectGenerator) clampBitrate(r int) int {
 
 // SetTargetBitrate sets the target bitrate to r bits per second, clamped to
 // [R_min, R_max].
-func (g *PerfectGenerator) SetTargetBitrate(_ time.Duration, r int) {
+func (g *PerfectGenerator) SetTargetBitrate(now time.Duration, r int) {
+	old := g.targetBitrateBps
 	g.targetBitrateBps = g.clampBitrate(r)
+	if g.targetBitrateBps != old {
+		g.obs.OnRateApplied(now, old, g.targetBitrateBps)
+	}
 }
 
 // frameSize returns the size in bytes of the next frame at rate bits per
@@ -100,5 +106,6 @@ func (g *PerfectGenerator) Next(now time.Duration) Frame {
 		Duration:      g.FrameInterval(),
 	}
 	g.seq++
+	g.obs.OnFrame(f)
 	return f
 }

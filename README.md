@@ -69,6 +69,13 @@ func main() {
 
 `NewPerfectGenerator` is used the same way.
 
+### Observing model internals
+
+An `Observer` set with `WithObserver` or `Config.Observer` receives every frame (`OnFrame`), every applied target rate change with the time it takes effect (`OnRateApplied`), and every switch between `StateSteady` and `StateTransient` (`OnStateChange`).
+Callbacks run synchronously inside the `Generator` call that caused the event, in order and with non-decreasing times.
+With a `Driver` they run under the driver's lock and must not call the driver.
+Embed `NopObserver` to implement only some of the methods.
+
 ## Parameters
 
 All models share one `Config` struct. `DefaultConfig()` returns the RFC 8593 example values and `Validate()` reports invalid parameters.
@@ -97,5 +104,6 @@ g, err := syncodec.NewStatisticalGeneratorFromConfig(cfg)
 | fs_min, fs_max | Frame size bounds | `FrameSizeMin`, `FrameSizeMax` | `WithFrameSizeBounds` | 10 bytes, 1 MB | statistical |
 | | Relative rate change that starts a transient period | `BurstThreshold` | `WithBurstThreshold` | 0.1 | statistical |
 | | Seed of the noise sources | `Seed` | `WithSeed` | current time | statistical |
+| | Receiver of model events | `Observer` | `WithObserver` | nil | statistical, perfect |
 
 Rates are in bit per second and sizes in bytes.
