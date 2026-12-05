@@ -18,8 +18,7 @@ const (
 	defaultTau              = 200 * time.Millisecond
 	defaultBurstFrameCount  = 8
 	defaultBurstFrameSize   = 13_500 // 13.5 KB
-	defaultT0               = 33 * time.Millisecond
-	defaultB0               = 4_170 // 4.17 KB
+	defaultB0               = 4_170  // 4.17 KB
 
 	// scaling parameter of zero-mean laplacian distribution describing
 	// deviations in normalized frame interval
@@ -70,9 +69,6 @@ type StatisticalCodec struct {
 
 	// burst frame size during transient period
 	burstFrameSize int
-
-	// reference time interval 1/FPS
-	t0 time.Duration
 
 	// reference frame size targetBitrateBps / fps
 	b0 int
@@ -176,7 +172,6 @@ func NewStatisticalEncoder(w FrameWriter, opts ...StatisticalCodecOption) (*Stat
 		tau:                     defaultTau,
 		burstFrameCount:         defaultBurstFrameCount,
 		burstFrameSize:          defaultBurstFrameSize,
-		t0:                      defaultT0,
 		b0:                      defaultB0,
 		rMin:                    defaultRMin,
 		rMax:                    defaultRMax,
@@ -267,9 +262,14 @@ func (c *StatisticalCodec) applyPendingBitrate(now time.Time) time.Duration {
 	return 0
 }
 
+// frameInterval returns the reference frame interval t0 = 1/fps.
+func (c *StatisticalCodec) frameInterval() time.Duration {
+	return time.Second / time.Duration(c.fps)
+}
+
 // NextFrame returns the next faked video frame
 func (c *StatisticalCodec) nextFrame() Frame {
-	duration := time.Duration((1.0/float64(c.fps))*1000.0) * time.Millisecond
+	duration := c.frameInterval()
 
 	if c.remainingBurstFrames > 0 {
 		size := c.transientFrameSize()
@@ -306,7 +306,7 @@ func (c *StatisticalCodec) transientFrameSize() int {
 
 // Run starts the StatisticalCodec
 func (c *StatisticalCodec) Start() {
-	timer := time.NewTimer(c.t0)
+	timer := time.NewTimer(c.frameInterval())
 	var tauTimer <-chan time.Time
 	for {
 		select {

@@ -35,14 +35,14 @@ func (c *PerfectCodec) SetTargetBitrate(r int) {
 }
 
 func (c *PerfectCodec) Start() {
-	msToNextFrame := time.Duration((1.0/float64(c.fps))*1000.0) * time.Millisecond
-	ticker := time.NewTicker(msToNextFrame)
+	frameInterval := time.Second / time.Duration(c.fps)
+	ticker := time.NewTicker(frameInterval)
 	for {
 		select {
 		case <-ticker.C:
 			c.writer.WriteFrame(Frame{
 				Content:  make([]byte, c.targetBitrateBps/(8.0*c.fps)),
-				Duration: msToNextFrame,
+				Duration: frameInterval,
 			})
 		case <-c.done:
 			return
