@@ -8,8 +8,8 @@ var _ Generator = (*PerfectGenerator)(nil)
 // rate whose sizes add up to exactly the target rate. The target rate is
 // clamped to [R_min, R_max] and takes effect immediately.
 //
-// It uses Config.TargetBitrate, FPS, RMin, RMax and Observer and ignores the
-// other fields. It stays in StateSteady.
+// It uses Config.TargetBitrate, FPS, RMin, RMax, Observer, Resolution and
+// ResolutionLadder and ignores the other fields. It stays in StateSteady.
 type PerfectGenerator struct {
 	cfg Config
 
@@ -116,6 +116,7 @@ func (g *PerfectGenerator) Next(now time.Duration) Frame {
 		Size:          g.frameSize(g.targetBitrateBps),
 		TargetBitrate: g.targetBitrateBps,
 		Duration:      g.FrameInterval(),
+		Resolution:    resolutionAt(&g.cfg, g.targetBitrateBps),
 	}
 	g.seq++
 	g.obs.OnFrame(f)

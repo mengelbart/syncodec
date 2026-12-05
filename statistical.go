@@ -17,7 +17,8 @@ var _ Generator = (*StatisticalGenerator)(nil)
 //
 // A requested rate takes effect at the request time, or tau_v after the
 // previous rate transition if that is later. A relative rate change above the
-// burst threshold enters the transient state.
+// burst threshold enters the transient state, and so does a rate change that
+// switches the frame resolution of Config.ResolutionLadder.
 type StatisticalGenerator struct {
 	cfg Config
 
@@ -33,6 +34,9 @@ type StatisticalGenerator struct {
 	// time of the last rate transition, valid if hasTransition is set
 	lastTransition time.Duration
 	hasTransition  bool
+
+	// current frame resolution XY
+	resolution Resolution
 
 	keyFrameRequested    bool
 	remainingBurstFrames int
@@ -71,6 +75,7 @@ func NewStatisticalGeneratorFromConfig(cfg Config) (*StatisticalGenerator, error
 	}
 	g.targetBitrateBps = g.clampBitrate(cfg.TargetBitrate)
 	g.pendingBitrateBps = g.targetBitrateBps
+	g.resolution = resolutionAt(&g.cfg, g.targetBitrateBps)
 	return g, nil
 }
 
@@ -171,7 +176,7 @@ func (g *StatisticalGenerator) applyPendingBitrate(now time.Duration) {
 
 // applyBitrate sets the target bitrate to rate at time at. A change counts as
 // a transition for tau_v damping and enters the transient state if it exceeds
-// the burst threshold.
+// the burst threshold or switches the resolution.
 func (g *StatisticalGenerator) applyBitrate(at time.Duration, rate int) {
 	old := g.targetBitrateBps
 	if rate == old {
@@ -181,7 +186,9 @@ func (g *StatisticalGenerator) applyBitrate(at time.Duration, rate int) {
 	g.lastTransition = at
 	g.hasTransition = true
 	g.obs.OnRateApplied(at, old, rate)
-	if math.Abs(float64(rate-old))/float64(old) > g.cfg.BurstThreshold {
+	res := resolutionAt(&g.cfg, rate)
+	if res != g.resolution || math.Abs(float64(rate-old))/float64(old) > g.cfg.BurstThreshold {
+		g.resolution = res
 		g.startBurst(at)
 	}
 }
@@ -224,6 +231,7 @@ func (g *StatisticalGenerator) Next(now time.Duration) Frame {
 		Seq:           g.seq,
 		Timestamp:     now,
 		TargetBitrate: g.targetBitrateBps,
+		Resolution:    g.resolution,
 	}
 	g.seq++
 
@@ -251,7 +259,11 @@ func (g *StatisticalGenerator) burstFrameSizeBytes() float64 {
 	if g.cfg.BurstFrameSizeFactor > 0 {
 		return g.cfg.BurstFrameSizeFactor * g.referenceFrameSize()
 	}
-	return float64(g.cfg.BurstFrameSize)
+	kb := float64(g.cfg.BurstFrameSize)
+	if g.cfg.ScaleBurstFrameSize {
+		kb *= float64(g.resolution.Pixels()) / float64(g.cfg.Resolution.Pixels())
+	}
+	return kb
 }
 
 // transientFrameSize returns the size in bytes of the current transient frame:

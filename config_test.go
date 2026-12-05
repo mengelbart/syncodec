@@ -26,6 +26,7 @@ func TestDefaultConfig(t *testing.T) {
 		FrameSizeMin:    10,
 		FrameSizeMax:    1_000_000,
 		Seed:            c.Seed,
+		Resolution:      Resolution{1280, 720},
 	}
 	if c != want {
 		t.Errorf("got %+v, want %+v", c, want)
@@ -51,6 +52,8 @@ func TestConfigValidate(t *testing.T) {
 		{"zero min frame size", func(c *Config) { c.FrameSizeMin = 0 }},
 		{"min frame size above max", func(c *Config) { c.FrameSizeMin, c.FrameSizeMax = 1000, 10 }},
 		{"burst frame size above fs_max", func(c *Config) { c.BurstFrameSize = 2_000_000 }},
+		{"zero resolution width", func(c *Config) { c.Resolution.Width = 0 }},
+		{"negative resolution height", func(c *Config) { c.Resolution.Height = -1 }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

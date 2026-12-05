@@ -21,6 +21,11 @@ Two models are implemented:
 
 `SetFrameRate` is part of both APIs but not supported by the models yet.
 
+Every `Frame` carries its resolution XY. By default it is fixed at `Config.Resolution` (720p).
+A `ResolutionLadder` set with `WithResolutionLadder` maps the target rate to a resolution, for example `DefaultLadder()` (180p below 250 kbps, 360p, 540p, 720p from 1 Mbps and 1080p from 2.5 Mbps) or a custom `NewLadder`.
+In the statistical model a resolution change starts a transient period with a key frame, even below the burst threshold.
+With `WithScaleBurstFrameSize(true)` a fixed K_B scales with the pixel count of the current resolution relative to `Config.Resolution`.
+
 `SetRateRange` changes [R_min, R_max] at runtime, for example to model content dependent rate limits (RFC 8593 Section 4).
 It re-clamps the requested target rate and applies a re-clamped current target rate immediately, regardless of tau_v.
 
@@ -106,6 +111,9 @@ g, err := syncodec.NewStatisticalGeneratorFromConfig(cfg)
 | SCALE_B | Scale of the Laplacian frame size noise | `ScaleB` | `WithScaleB` | 0.15 | statistical |
 | fs_min, fs_max | Frame size bounds | `FrameSizeMin`, `FrameSizeMax` | `WithFrameSizeBounds` | 10 bytes, 1 MB | statistical |
 | | Relative rate change that starts a transient period | `BurstThreshold` | `WithBurstThreshold` | 0.1 | statistical |
+| XY | Frame resolution without a ladder, and reference resolution of a fixed K_B | `Resolution` | `WithResolution` | 1280x720 | statistical, perfect |
+| | Mapping from R_v to XY, a resolution change starts a transient period | `ResolutionLadder` | `WithResolutionLadder` | nil, fixed resolution | statistical, perfect |
+| | Scale a fixed K_B with the pixel count of XY relative to `Resolution` | `ScaleBurstFrameSize` | `WithScaleBurstFrameSize` | false | statistical |
 | | Seed of the noise sources | `Seed` | `WithSeed` | current time | statistical |
 | | Receiver of model events | `Observer` | `WithObserver` | nil | statistical, perfect |
 | | Distribution of the frame size noise, overrides SCALE_B | `FrameSizeNoise` | `WithFrameSizeNoise` | nil, Laplacian with SCALE_B | statistical |

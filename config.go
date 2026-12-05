@@ -107,6 +107,20 @@ type Config struct {
 	// deviations. It replaces the Laplacian with scale ScaleT if not nil.
 	// Default: nil.
 	FrameIntervalNoise Distribution
+
+	// Resolution is the frame resolution XY if ResolutionLadder is nil, and
+	// the reference resolution of BurstFrameSize. Default: 1280x720.
+	Resolution Resolution
+
+	// ResolutionLadder maps the target rate R_v to the frame resolution XY.
+	// In the statistical model a resolution change starts a transient
+	// period. Nil keeps the resolution fixed at Resolution. Validate
+	// ignores it. Default: nil.
+	ResolutionLadder ResolutionLadder
+
+	// ScaleBurstFrameSize scales a fixed BurstFrameSize by the pixel count
+	// of the current resolution relative to Resolution. Default: false.
+	ScaleBurstFrameSize bool
 }
 
 // DefaultConfig returns the RFC 8593 example parameters with a seed from the
@@ -126,6 +140,7 @@ func DefaultConfig() Config {
 		FrameSizeMin:    defaultFrameSizeMin,
 		FrameSizeMax:    defaultFrameSizeMax,
 		Seed:            time.Now().UnixNano(),
+		Resolution:      Resolution720p,
 	}
 }
 
@@ -203,6 +218,9 @@ func (c Config) Validate() error {
 	}
 	if c.FrameIntervalNoise != nil {
 		add(validDistribution("frame interval noise", c.FrameIntervalNoise))
+	}
+	if c.Resolution.Width <= 0 || c.Resolution.Height <= 0 {
+		add(fmt.Errorf("resolution must be positive, got %v", c.Resolution))
 	}
 	return errors.Join(errs...)
 }
@@ -282,6 +300,21 @@ func WithFrameSizeBounds(minBytes, maxBytes int) Option {
 // WithObserver sets Config.Observer.
 func WithObserver(o Observer) Option {
 	return func(c *Config) { c.Observer = o }
+}
+
+// WithResolution sets Config.Resolution.
+func WithResolution(r Resolution) Option {
+	return func(c *Config) { c.Resolution = r }
+}
+
+// WithResolutionLadder sets Config.ResolutionLadder.
+func WithResolutionLadder(l ResolutionLadder) Option {
+	return func(c *Config) { c.ResolutionLadder = l }
+}
+
+// WithScaleBurstFrameSize sets Config.ScaleBurstFrameSize.
+func WithScaleBurstFrameSize(enabled bool) Option {
+	return func(c *Config) { c.ScaleBurstFrameSize = enabled }
 }
 
 // WithSeed sets Config.Seed.

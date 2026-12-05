@@ -36,12 +36,15 @@ type Frame struct {
 	// frame is due at Timestamp plus Duration. For StatisticalGenerator it
 	// includes the frame interval noise.
 	Duration time.Duration
+
+	// Resolution is the frame resolution XY.
+	Resolution Resolution
 }
 
 // String returns a human-readable description of the frame.
 func (f Frame) String() string {
-	return fmt.Sprintf("frame seq=%d ts=%v size=%d key=%t target=%dbps duration=%v",
-		f.Seq, f.Timestamp, f.Size, f.KeyFrame, f.TargetBitrate, f.Duration)
+	return fmt.Sprintf("frame seq=%d ts=%v size=%d key=%t target=%dbps duration=%v res=%v",
+		f.Seq, f.Timestamp, f.Size, f.KeyFrame, f.TargetBitrate, f.Duration, f.Resolution)
 }
 
 // FrameWriter receives the frames emitted by a Driver.

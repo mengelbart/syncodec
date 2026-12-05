@@ -119,12 +119,12 @@ func TestPerfectDriverFrameTimeline(t *testing.T) {
 }
 
 func TestFrameStringSingleLine(t *testing.T) {
-	f := Frame{Seq: 7, Timestamp: 2 * time.Second, Size: 1200, KeyFrame: true, TargetBitrate: 1_000_000, Duration: 33 * time.Millisecond}
+	f := Frame{Seq: 7, Timestamp: 2 * time.Second, Size: 1200, KeyFrame: true, TargetBitrate: 1_000_000, Duration: 33 * time.Millisecond, Resolution: Resolution720p}
 	s := f.String()
 	if strings.Contains(s, "\n") {
 		t.Fatalf("String() contains newline: %q", s)
 	}
-	for _, want := range []string{"seq=7", "ts=2s", "size=1200", "key=true", "target=1000000bps", "duration=33ms"} {
+	for _, want := range []string{"seq=7", "ts=2s", "size=1200", "key=true", "target=1000000bps", "duration=33ms", "res=1280x720"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("String() = %q, missing %q", s, want)
 		}
