@@ -23,7 +23,7 @@ type PerfectGenerator struct {
 	seq uint64
 }
 
-// PerfectCodecOption configures a PerfectCodec or PerfectGenerator.
+// PerfectCodecOption configures a PerfectGenerator.
 type PerfectCodecOption func(*PerfectGenerator) error
 
 // WithPerfectInitialTargetBitrate sets the initial target rate R_v in bit per
@@ -84,7 +84,7 @@ func NewPerfectGenerator(opts ...PerfectCodecOption) (*PerfectGenerator, error) 
 }
 
 // TargetBitrate returns the current target bitrate in bit per second.
-func (g *PerfectGenerator) TargetBitrate(time.Time) int {
+func (g *PerfectGenerator) TargetBitrate(time.Duration) int {
 	return g.targetBitrateBps
 }
 
@@ -95,7 +95,10 @@ func (g *PerfectGenerator) RequestedTargetBitrate() int {
 }
 
 // RequestKeyFrame is a no-op. PerfectGenerator does not model I-frames.
-func (g *PerfectGenerator) RequestKeyFrame() {}
+func (g *PerfectGenerator) RequestKeyFrame(time.Duration) {}
+
+// SetFrameRate is not supported yet and ignores the request.
+func (g *PerfectGenerator) SetFrameRate(time.Duration, float64) {}
 
 // RateRange returns the range [R_min, R_max] of supported target bitrates in
 // bit per second.
@@ -114,7 +117,7 @@ func (g *PerfectGenerator) clampBitrate(r int) int {
 
 // SetTargetBitrate sets the target bitrate to r bits per second, clamped to
 // [R_min, R_max].
-func (g *PerfectGenerator) SetTargetBitrate(_ time.Time, r int) {
+func (g *PerfectGenerator) SetTargetBitrate(_ time.Duration, r int) {
 	g.targetBitrateBps = g.clampBitrate(r)
 }
 
@@ -128,7 +131,7 @@ func (g *PerfectGenerator) frameSize(rate int) int {
 }
 
 // Next returns the frame due at now.
-func (g *PerfectGenerator) Next(now time.Time) Frame {
+func (g *PerfectGenerator) Next(now time.Duration) Frame {
 	f := Frame{
 		Seq:           g.seq,
 		Timestamp:     now,
@@ -138,59 +141,4 @@ func (g *PerfectGenerator) Next(now time.Time) Frame {
 	}
 	g.seq++
 	return f
-}
-
-var _ Codec = (*PerfectCodec)(nil)
-
-// PerfectCodec runs a PerfectGenerator in real time and writes its frames to
-// a FrameWriter.
-type PerfectCodec struct {
-	driver *realtimeDriver
-}
-
-// NewPerfectCodec returns a PerfectCodec that writes frames to w. It returns
-// an error if an option is invalid.
-func NewPerfectCodec(w FrameWriter, opts ...PerfectCodecOption) (*PerfectCodec, error) {
-	g, err := NewPerfectGenerator(opts...)
-	if err != nil {
-		return nil, err
-	}
-	return &PerfectCodec{driver: newRealtimeDriver(g, w)}, nil
-}
-
-// GetTargetBitrate returns the current target bitrate in bit per second.
-func (c *PerfectCodec) GetTargetBitrate() int {
-	return c.driver.targetBitrate()
-}
-
-// GetRequestedTargetBitrate returns the same value as GetTargetBitrate, since
-// PerfectCodec applies rate requests immediately.
-func (c *PerfectCodec) GetRequestedTargetBitrate() int {
-	return c.driver.requestedTargetBitrate()
-}
-
-// RequestKeyFrame is a no-op. PerfectCodec does not model I-frames.
-func (c *PerfectCodec) RequestKeyFrame() {}
-
-// RateRange returns the range [R_min, R_max] of supported target bitrates in
-// bit per second.
-func (c *PerfectCodec) RateRange() (min, max int) {
-	return c.driver.rateRange()
-}
-
-// SetTargetBitrate sets the target bitrate to r bits per second, clamped to
-// [R_min, R_max].
-func (c *PerfectCodec) SetTargetBitrate(r int) {
-	c.driver.setTargetBitrate(r)
-}
-
-// Start runs the encoder loop and blocks until Close is called. See
-// Codec.Start.
-func (c *PerfectCodec) Start() error {
-	return c.driver.start()
-}
-
-// Close stops the encoder loop. It is safe to call multiple times.
-func (c *PerfectCodec) Close() error {
-	return c.driver.close()
 }

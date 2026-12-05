@@ -1,63 +1,69 @@
 package syncodec
 
 import (
+	"context"
 	"testing"
 	"time"
 )
 
-func lifecycleCodecs(t *testing.T) map[string]func() Codec {
-	return map[string]func() Codec{
-		"statistical": func() Codec { return newTestCodec(t, nopWriter{}) },
-		"perfect":     func() Codec { return newTestPerfectCodec(t, nopWriter{}) },
+func lifecycleDrivers(t *testing.T) map[string]func() *Driver {
+	return map[string]func() *Driver{
+		"statistical": func() *Driver { return newTestDriver(t, nopWriter{}) },
+		"perfect":     func() *Driver { return newTestPerfectDriver(t, nopWriter{}) },
 	}
 }
 
-func TestDoubleClose(t *testing.T) {
-	for name, newCodec := range lifecycleCodecs(t) {
+func TestRunCanceledContext(t *testing.T) {
+	for name, newDriver := range lifecycleDrivers(t) {
 		t.Run(name, func(t *testing.T) {
-			c := newCodec()
-			if err := c.Close(); err != nil {
-				t.Fatal(err)
-			}
-			if err := c.Close(); err != nil {
-				t.Fatal(err)
+			d := newDriver()
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			errs := make(chan error, 1)
+			go func() { errs <- d.Run(ctx) }()
+			select {
+			case err := <-errs:
+				if err != nil {
+					t.Fatalf("Run returned %v", err)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("Run did not return with canceled context")
 			}
 		})
 	}
 }
 
-func TestDoubleStart(t *testing.T) {
-	for name, newCodec := range lifecycleCodecs(t) {
+func TestDoubleRun(t *testing.T) {
+	for name, newDriver := range lifecycleDrivers(t) {
 		t.Run(name, func(t *testing.T) {
-			c := newCodec()
+			d := newDriver()
+			ctx, cancel := context.WithCancel(context.Background())
 			errs := make(chan error, 2)
 			for i := 0; i < 2; i++ {
-				go func() { errs <- c.Start() }()
+				go func() { errs <- d.Run(ctx) }()
 			}
 
 			select {
 			case err := <-errs:
 				if err != ErrAlreadyStarted {
-					t.Fatalf("Start returning first: got %v, want ErrAlreadyStarted", err)
+					t.Fatalf("Run returning first: got %v, want ErrAlreadyStarted", err)
 				}
 			case <-time.After(time.Second):
-				t.Fatal("second Start did not return")
+				t.Fatal("second Run did not return")
 			}
 
-			if err := c.Close(); err != nil {
-				t.Fatal(err)
-			}
+			cancel()
 			select {
 			case err := <-errs:
 				if err != nil {
-					t.Fatalf("running Start returned %v", err)
+					t.Fatalf("running Run returned %v", err)
 				}
 			case <-time.After(time.Second):
-				t.Fatal("Start did not return after Close")
+				t.Fatal("Run did not return after cancel")
 			}
 
-			if err := c.Start(); err != ErrAlreadyStarted {
-				t.Fatalf("Start after Close: got %v, want ErrAlreadyStarted", err)
+			if err := d.Run(context.Background()); err != ErrAlreadyStarted {
+				t.Fatalf("Run after cancel: got %v, want ErrAlreadyStarted", err)
 			}
 		})
 	}

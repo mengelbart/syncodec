@@ -14,7 +14,7 @@ func TestRequestKeyFrameWithinTau(t *testing.T) {
 		g.Next(epoch)
 	}
 
-	g.RequestKeyFrame()
+	g.RequestKeyFrame(epoch)
 	f := g.Next(at(time.Millisecond))
 	if f.Size != 13_500 || !f.KeyFrame {
 		t.Fatalf("got %d bytes key=%t, want K_B=13500 key frame", f.Size, f.KeyFrame)
@@ -35,11 +35,11 @@ func TestRequestKeyFrameWithinTau(t *testing.T) {
 
 func TestRequestKeyFrameRestartsBurst(t *testing.T) {
 	g := newDeterministicGenerator(t, 1_000_000, 8, 13_500)
-	g.RequestKeyFrame()
+	g.RequestKeyFrame(epoch)
 	g.Next(epoch)
 	g.Next(epoch)
 
-	g.RequestKeyFrame()
+	g.RequestKeyFrame(epoch)
 	if f := g.Next(epoch); f.Size != 13_500 || !f.KeyFrame {
 		t.Fatalf("got %d bytes key=%t, want K_B=13500 key frame", f.Size, f.KeyFrame)
 	}
@@ -56,8 +56,8 @@ func TestRequestKeyFrameRestartsBurst(t *testing.T) {
 
 func TestRequestKeyFrameSingleFrame(t *testing.T) {
 	g := newDeterministicGenerator(t, 1_000_000, 8, 13_500)
-	g.RequestKeyFrame()
-	g.RequestKeyFrame()
+	g.RequestKeyFrame(epoch)
+	g.RequestKeyFrame(epoch)
 	if f := g.Next(epoch); f.Size != 13_500 {
 		t.Fatalf("got %d bytes, want K_B=13500", f.Size)
 	}
@@ -68,16 +68,13 @@ func TestRequestKeyFrameSingleFrame(t *testing.T) {
 	}
 }
 
-func TestRequestKeyFrameByLoop(t *testing.T) {
+func TestRequestKeyFrameByDriver(t *testing.T) {
 	w := make(chanWriter, 1024)
-	c, err := NewStatisticalCodec(w, WithFramesPerSecond(200), WithInitialTargetBitrate(1_000_000), WithScaleB(0), WithScaleT(0))
-	if err != nil {
-		t.Fatal(err)
-	}
-	go c.Start()
-	defer c.Close()
+	d := newTestDriver(t, w, WithFramesPerSecond(200), WithInitialTargetBitrate(1_000_000), WithScaleB(0), WithScaleT(0))
+	stop := runDriver(t, d)
+	defer stop()
 
-	c.RequestKeyFrame()
+	d.RequestKeyFrame()
 	timeout := time.After(time.Second)
 	for {
 		select {
@@ -88,17 +85,5 @@ func TestRequestKeyFrameByLoop(t *testing.T) {
 		case <-timeout:
 			t.Fatal("no K_B frame after RequestKeyFrame")
 		}
-	}
-}
-
-func TestPerfectCodecInterfaceExtensions(t *testing.T) {
-	c := newTestPerfectCodec(t, nopWriter{})
-	c.SetTargetBitrate(1_200_000)
-	if got := c.GetRequestedTargetBitrate(); got != 1_200_000 {
-		t.Errorf("requested = %v, want 1200000", got)
-	}
-	c.RequestKeyFrame()
-	if lo, hi := c.RateRange(); lo != defaultRMin || hi != defaultRMax {
-		t.Errorf("RateRange = [%v, %v], want [%v, %v]", lo, hi, defaultRMin, defaultRMax)
 	}
 }

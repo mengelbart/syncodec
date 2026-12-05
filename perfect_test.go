@@ -6,16 +6,7 @@ import (
 	"time"
 )
 
-func newTestPerfectCodec(t *testing.T, w FrameWriter, opts ...PerfectCodecOption) *PerfectCodec {
-	t.Helper()
-	c, err := NewPerfectCodec(w, opts...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
-}
-
-func TestPerfectCodecInvalidOptions(t *testing.T) {
+func TestPerfectGeneratorInvalidOptions(t *testing.T) {
 	cases := []struct {
 		name string
 		opts []PerfectCodecOption
@@ -30,10 +21,7 @@ func TestPerfectCodecInvalidOptions(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := NewPerfectGenerator(tc.opts...); err == nil {
-				t.Error("generator: expected error")
-			}
-			if _, err := NewPerfectCodec(nopWriter{}, tc.opts...); err == nil {
-				t.Error("codec: expected error")
+				t.Error("expected error")
 			}
 		})
 	}
@@ -74,7 +62,7 @@ func TestPerfectGeneratorExactLongTermRate(t *testing.T) {
 				t.Fatalf("fps=%d rate=%d frame %d: size %d, want %d or %d", tc.fps, tc.rate, i, f.Size, b0, b0+1)
 			}
 			total += f.Size
-			now = now.Add(f.Duration)
+			now += f.Duration
 		}
 		if want := tc.rate * seconds / 8; total != want {
 			t.Errorf("fps=%d rate=%d: total = %d bytes, want %d", tc.fps, tc.rate, total, want)
@@ -87,7 +75,7 @@ func TestPerfectGeneratorFrameMetadata(t *testing.T) {
 	for i := uint64(0); i < 5; i++ {
 		now := at(time.Duration(i) * 20 * time.Millisecond)
 		f := g.Next(now)
-		if f.Seq != i || !f.Timestamp.Equal(now) || f.Duration != 20*time.Millisecond || f.KeyFrame {
+		if f.Seq != i || f.Timestamp != now || f.Duration != 20*time.Millisecond || f.KeyFrame {
 			t.Errorf("frame %d: unexpected %v", i, f)
 		}
 	}
@@ -108,7 +96,7 @@ func TestPerfectGeneratorRateChangeAppliesImmediately(t *testing.T) {
 
 func TestPerfectGeneratorKeyFrameIgnored(t *testing.T) {
 	g := newTestPerfectGenerator(t)
-	g.RequestKeyFrame()
+	g.RequestKeyFrame(epoch)
 	if f := g.Next(epoch); f.KeyFrame || f.Size != 1_000_000/8/30 {
 		t.Errorf("unexpected frame after RequestKeyFrame: %v", f)
 	}
@@ -152,16 +140,5 @@ func TestPerfectGeneratorDefaults(t *testing.T) {
 	g := newTestPerfectGenerator(t)
 	if g.fps != defaultFPS || g.TargetBitrate(epoch) != defaultTargetBitrateBps || g.rMin != defaultRMin || g.rMax != defaultRMax {
 		t.Errorf("defaults not applied: %+v", g)
-	}
-}
-
-func TestPerfectCodecBitrate(t *testing.T) {
-	c := newTestPerfectCodec(t, nopWriter{}, WithPerfectRateRange(500_000, 2_000_000))
-	c.SetTargetBitrate(10_000_000)
-	if got := c.GetTargetBitrate(); got != 2_000_000 {
-		t.Errorf("rate = %v, want clamped 2000000", got)
-	}
-	if got := c.GetRequestedTargetBitrate(); got != 2_000_000 {
-		t.Errorf("requested = %v, want 2000000", got)
 	}
 }

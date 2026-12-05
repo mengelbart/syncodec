@@ -41,10 +41,7 @@ func TestInvalidOptions(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := NewStatisticalGenerator(tc.opts...); err == nil {
-				t.Error("generator: expected error")
-			}
-			if _, err := NewStatisticalCodec(nopWriter{}, tc.opts...); err == nil {
-				t.Error("codec: expected error")
+				t.Error("expected error")
 			}
 		})
 	}
@@ -88,7 +85,7 @@ func TestStatisticalGeneratorDefaults(t *testing.T) {
 
 func TestBurstFrameSizeFactor(t *testing.T) {
 	g := newTestGenerator(t, WithInitialTargetBitrate(2_400_000), WithBurstFrames(4), WithBurstFrameSizeFactor(3), WithScaleB(0))
-	g.RequestKeyFrame()
+	g.RequestKeyFrame(epoch)
 
 	b0 := 2_400_000 / 8.0 / float64(g.fps)
 	if got, want := g.Next(epoch).Size, int(math.Round(3*b0)); got != want {
@@ -113,7 +110,7 @@ func TestFrameSizeBounds(t *testing.T) {
 	}
 	for i := 0; i < 1000; i++ {
 		if i%50 == 0 {
-			g.RequestKeyFrame()
+			g.RequestKeyFrame(epoch)
 		}
 		if n := g.Next(epoch).Size; n < 4_000 || n > 4_300 {
 			t.Fatalf("frame %d: size %d outside [4000, 4300]", i, n)

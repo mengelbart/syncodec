@@ -5,21 +5,21 @@ It emits frame sizes and timings, no media payload.
 
 Two models are implemented:
 
-- **Statistical model** (`StatisticalGenerator`, `StatisticalCodec`): the statistical codec model of [RFC 8593 Section 5](https://www.rfc-editor.org/rfc/rfc8593.html#section-5).
+- **Statistical model** (`StatisticalGenerator`): the statistical codec model of [RFC 8593 Section 5](https://www.rfc-editor.org/rfc/rfc8593.html#section-5).
   Frame sizes and frame intervals deviate from their reference values by zero-mean Laplacian noise.
   Rate changes take effect after the encoder reaction latency tau_v, and a large rate change or a key frame request starts a transient period of K_d frames that begins with a K_B sized frame.
   Target rates are clamped to [R_min, R_max] and frame sizes to [fs_min, fs_max].
-- **Perfect model** (`PerfectGenerator`, `PerfectCodec`): frames at a constant frame rate whose sizes add up to exactly the target rate.
+- **Perfect model** (`PerfectGenerator`): frames at a constant frame rate whose sizes add up to exactly the target rate.
   Rate changes take effect immediately and key frame requests are ignored.
 
-## Generator and Codec
+## Generator and Driver
 
-Each model is available through two APIs:
+- A `Generator` is a clock-agnostic model. The caller passes the current time as a `time.Duration` offset from an arbitrary origin to every call and schedules the next frame at the returned frame's `Timestamp` plus `Duration`.
+  Use it directly in discrete event simulations. A `Generator` is not safe for concurrent use.
+- A `Driver` runs a `Generator` against the wall clock. `Run` blocks and writes every frame to a `FrameWriter` when it is due, until its context is done.
+  Its methods are safe for concurrent use. Frame timestamps are relative to the driver's creation.
 
-- A `Generator` is clock-agnostic. The caller passes the current time to every call and schedules the next frame at the returned frame's `Timestamp` plus `Duration`.
-  Use it in discrete event simulations. A `Generator` is not safe for concurrent use.
-- A `Codec` runs a `Generator` against the wall clock. `Start` blocks and writes every frame to a `FrameWriter` when it is due, until `Close` is called.
-  Its methods are safe for concurrent use.
+`SetFrameRate` is part of both APIs but not supported by the models yet.
 
 ### Discrete event simulation
 
@@ -31,14 +31,14 @@ g, err := syncodec.NewStatisticalGenerator(
 if err != nil {
 	log.Fatal(err)
 }
-now := time.Unix(0, 0)
+var now time.Duration
 for i := 0; i < 100; i++ {
 	if i == 50 {
 		g.SetTargetBitrate(now, 500_000)
 	}
 	f := g.Next(now)
 	fmt.Println(f)
-	now = now.Add(f.Duration)
+	now += f.Duration
 }
 ```
 
@@ -50,23 +50,24 @@ type printer struct{}
 func (printer) WriteFrame(f syncodec.Frame) { fmt.Println(f) }
 
 func main() {
-	c, err := syncodec.NewStatisticalCodec(printer{}, syncodec.WithInitialTargetBitrate(1_000_000))
+	g, err := syncodec.NewStatisticalGenerator(syncodec.WithInitialTargetBitrate(1_000_000))
 	if err != nil {
 		log.Fatal(err)
 	}
+	d := syncodec.NewDriver(g, printer{})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
 	go func() {
 		time.Sleep(time.Second)
-		c.SetTargetBitrate(500_000)
-		time.Sleep(time.Second)
-		c.Close()
+		d.SetTargetBitrate(500_000)
 	}()
-	if err := c.Start(); err != nil {
+	if err := d.Run(ctx); err != nil {
 		log.Fatal(err)
 	}
 }
 ```
 
-`NewPerfectGenerator` and `NewPerfectCodec` are used the same way with `PerfectCodecOption`s.
+`NewPerfectGenerator` is used the same way with `PerfectCodecOption`s.
 
 ## Parameters
 

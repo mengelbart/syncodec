@@ -6,14 +6,14 @@ import (
 	"time"
 )
 
-func TestStatisticalCodecFrameMetadata(t *testing.T) {
+func TestStatisticalGeneratorFrameMetadata(t *testing.T) {
 	const burstCount = 4
 	g := newDeterministicGenerator(t, 1_000_000, burstCount, 13_500)
 
 	for i := uint64(0); i < 3; i++ {
 		now := at(time.Duration(i) * g.FrameInterval())
 		f := g.Next(now)
-		if !f.Timestamp.Equal(now) {
+		if f.Timestamp != now {
 			t.Errorf("frame %d: Timestamp = %v, want %v", i, f.Timestamp, now)
 		}
 		if f.Duration != g.FrameInterval() {
@@ -57,11 +57,10 @@ func (w chanWriter) WriteFrame(f Frame) {
 	}
 }
 
-func collectFrames(t *testing.T, c Codec, w chanWriter, n int) []Frame {
+func collectFrames(t *testing.T, d *Driver, w chanWriter, n int) []Frame {
 	t.Helper()
-	start := time.Now()
-	go c.Start()
-	defer c.Close()
+	stop := runDriver(t, d)
+	defer stop()
 	frames := make([]Frame, 0, n)
 	for len(frames) < n {
 		select {
@@ -71,8 +70,8 @@ func collectFrames(t *testing.T, c Codec, w chanWriter, n int) []Frame {
 			t.Fatalf("received %d of %d frames", len(frames), n)
 		}
 	}
-	if frames[0].Timestamp.Before(start) {
-		t.Errorf("first Timestamp %v before Start at %v", frames[0].Timestamp, start)
+	if frames[0].Timestamp <= 0 {
+		t.Errorf("first Timestamp %v not after driver creation", frames[0].Timestamp)
 	}
 	return frames
 }
@@ -91,26 +90,23 @@ func checkTimeline(t *testing.T, frames []Frame, rate int) {
 		}
 		if i > 0 {
 			prev := frames[i-1]
-			if want := prev.Timestamp.Add(prev.Duration); !f.Timestamp.Equal(want) {
+			if want := prev.Timestamp + prev.Duration; f.Timestamp != want {
 				t.Errorf("frame %d: Timestamp = %v, want %v", i, f.Timestamp, want)
 			}
 		}
 	}
 }
 
-func TestStatisticalCodecFrameTimeline(t *testing.T) {
+func TestStatisticalDriverFrameTimeline(t *testing.T) {
 	w := make(chanWriter, 64)
-	c, err := NewStatisticalCodec(w, WithFramesPerSecond(200), WithInitialTargetBitrate(1_000_000))
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkTimeline(t, collectFrames(t, c, w, 20), 1_000_000)
+	d := newTestDriver(t, w, WithFramesPerSecond(200), WithInitialTargetBitrate(1_000_000))
+	checkTimeline(t, collectFrames(t, d, w, 20), 1_000_000)
 }
 
-func TestPerfectCodecFrameTimeline(t *testing.T) {
+func TestPerfectDriverFrameTimeline(t *testing.T) {
 	w := make(chanWriter, 64)
-	c := newTestPerfectCodec(t, w, WithPerfectFramesPerSecond(200))
-	frames := collectFrames(t, c, w, 20)
+	d := newTestPerfectDriver(t, w, WithPerfectFramesPerSecond(200))
+	frames := collectFrames(t, d, w, 20)
 	checkTimeline(t, frames, 1_000_000)
 	for i, f := range frames {
 		if f.Size != 1_000_000/(8*200) {
@@ -123,12 +119,12 @@ func TestPerfectCodecFrameTimeline(t *testing.T) {
 }
 
 func TestFrameStringSingleLine(t *testing.T) {
-	f := Frame{Seq: 7, Timestamp: time.Unix(0, 0), Size: 1200, KeyFrame: true, TargetBitrate: 1_000_000, Duration: 33 * time.Millisecond}
+	f := Frame{Seq: 7, Timestamp: 2 * time.Second, Size: 1200, KeyFrame: true, TargetBitrate: 1_000_000, Duration: 33 * time.Millisecond}
 	s := f.String()
 	if strings.Contains(s, "\n") {
 		t.Fatalf("String() contains newline: %q", s)
 	}
-	for _, want := range []string{"seq=7", "size=1200", "key=true", "target=1000000bps", "duration=33ms"} {
+	for _, want := range []string{"seq=7", "ts=2s", "size=1200", "key=true", "target=1000000bps", "duration=33ms"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("String() = %q, missing %q", s, want)
 		}

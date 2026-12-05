@@ -14,11 +14,11 @@ func (nopWriter) WriteFrame(Frame) {}
 const testRMax = 10_000_000
 
 // epoch is the start of simulated time in generator tests.
-var epoch = time.Unix(1_000, 0)
+var epoch = 1_000 * time.Second
 
 // at returns the simulated time d after epoch.
-func at(d time.Duration) time.Time {
-	return epoch.Add(d)
+func at(d time.Duration) time.Duration {
+	return epoch + d
 }
 
 // newTestGenerator returns a generator with rate range [defaultRMin, testRMax].
@@ -30,17 +30,6 @@ func newTestGenerator(t *testing.T, opts ...StatisticalCodecOption) *Statistical
 		t.Fatal(err)
 	}
 	return g
-}
-
-// newTestCodec returns a codec with rate range [defaultRMin, testRMax].
-func newTestCodec(t *testing.T, w FrameWriter, opts ...StatisticalCodecOption) *StatisticalCodec {
-	t.Helper()
-	opts = append([]StatisticalCodecOption{WithRateRange(defaultRMin, testRMax)}, opts...)
-	c, err := NewStatisticalCodec(w, opts...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
 }
 
 // newDeterministicGenerator returns a generator without frame size and frame
@@ -97,10 +86,10 @@ func frameSequence(t *testing.T, n int, opts ...StatisticalCodecOption) []Frame 
 			g.SetTargetBitrate(now, 500_000)
 		}
 		if i == 2*n/3 {
-			g.RequestKeyFrame()
+			g.RequestKeyFrame(now)
 		}
 		frames[i] = g.Next(now)
-		now = now.Add(frames[i].Duration)
+		now += frames[i].Duration
 	}
 	return frames
 }
@@ -136,12 +125,12 @@ func TestStatisticalGeneratorLongTermMeanRate(t *testing.T) {
 	g := newTestGenerator(t, WithInitialTargetBitrate(rate))
 	now := epoch
 	bytes := 0
-	for now.Before(at(10 * time.Minute)) {
+	for now < at(10*time.Minute) {
 		f := g.Next(now)
 		bytes += f.Size
-		now = now.Add(f.Duration)
+		now += f.Duration
 	}
-	got := float64(bytes) * 8 / now.Sub(epoch).Seconds()
+	got := float64(bytes) * 8 / (now - epoch).Seconds()
 	if math.Abs(got-rate)/rate > 0.01 {
 		t.Errorf("mean rate = %.0f bps, want %d bps", got, rate)
 	}

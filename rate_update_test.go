@@ -71,8 +71,8 @@ func TestPendingBitrateAppliedAfterTau(t *testing.T) {
 	if f := g.Next(at(tau + 10*time.Millisecond)); f.TargetBitrate != 4_000_000 {
 		t.Errorf("frame after tau has rate %v, want 4000000", f.TargetBitrate)
 	}
-	if !g.lastTransition.Equal(at(tau)) {
-		t.Errorf("last transition at %v, want %v", g.lastTransition.Sub(epoch), tau)
+	if g.lastTransition != at(tau) {
+		t.Errorf("last transition at %v, want %v", g.lastTransition-epoch, tau)
 	}
 	g.SetTargetBitrate(at(tau+20*time.Millisecond), 1_000_000)
 	if got := g.TargetBitrate(at(2*tau - time.Nanosecond)); got != 4_000_000 {
@@ -91,15 +91,15 @@ func TestPendingBitrateAppliedAtRequestAfterTau(t *testing.T) {
 	if got := g.TargetBitrate(later); got != 3_000_000 {
 		t.Fatalf("got %v, want 3000000", got)
 	}
-	if !g.lastTransition.Equal(later) {
-		t.Errorf("last transition at %v, want %v", g.lastTransition.Sub(epoch), later.Sub(epoch))
+	if g.lastTransition != later {
+		t.Errorf("last transition at %v, want %v", g.lastTransition-epoch, later-epoch)
 	}
 }
 
 func TestFirstUpdateAtZeroTime(t *testing.T) {
 	g := newTestGenerator(t, WithInitialTargetBitrate(1_000_000))
-	g.SetTargetBitrate(time.Time{}, 2_000_000)
-	if got := g.TargetBitrate(time.Time{}); got != 2_000_000 {
+	g.SetTargetBitrate(0, 2_000_000)
+	if got := g.TargetBitrate(0); got != 2_000_000 {
 		t.Errorf("got %v, want 2000000", got)
 	}
 }
@@ -201,45 +201,16 @@ func TestZeroReactionLatency(t *testing.T) {
 	}
 }
 
-func TestStatisticalCodecRateRange(t *testing.T) {
-	c, err := NewStatisticalCodec(nopWriter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	lo, hi := c.RateRange()
-	if lo != defaultRMin || hi != defaultRMax {
-		t.Errorf("RateRange = [%v, %v], want [%v, %v]", lo, hi, defaultRMin, defaultRMax)
-	}
-}
-
-func TestStatisticalCodecBitrate(t *testing.T) {
-	c, err := NewStatisticalCodec(nopWriter{}, WithInitialTargetBitrate(1_000_000), WithReactionLatency(time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.SetTargetBitrate(500_000)
-	c.SetTargetBitrate(1_000_000_000)
-	if got := c.GetTargetBitrate(); got != 500_000 {
-		t.Errorf("applied = %v, want 500000", got)
-	}
-	if got := c.GetRequestedTargetBitrate(); got != defaultRMax {
-		t.Errorf("requested = %v, want clamped %v", got, defaultRMax)
-	}
-}
-
 func TestPendingBitrateAppliedInRealTime(t *testing.T) {
-	c, err := NewStatisticalCodec(nopWriter{}, WithRateRange(defaultRMin, testRMax), WithReactionLatency(20*time.Millisecond))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.SetTargetBitrate(2_000_000)
-	c.SetTargetBitrate(3_000_000)
-	c.SetTargetBitrate(4_000_000)
+	d := newTestDriver(t, nopWriter{}, WithReactionLatency(20*time.Millisecond))
+	d.SetTargetBitrate(2_000_000)
+	d.SetTargetBitrate(3_000_000)
+	d.SetTargetBitrate(4_000_000)
 
 	deadline := time.Now().Add(time.Second)
-	for c.GetTargetBitrate() != 4_000_000 {
+	for d.TargetBitrate() != 4_000_000 {
 		if time.Now().After(deadline) {
-			t.Fatalf("pending rate not applied, got %v", c.GetTargetBitrate())
+			t.Fatalf("pending rate not applied, got %v", d.TargetBitrate())
 		}
 		time.Sleep(time.Millisecond)
 	}

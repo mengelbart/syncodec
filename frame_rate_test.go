@@ -23,26 +23,21 @@ func TestFrameRateWithStallingWriter(t *testing.T) {
 		fps    = 100
 		period = 500 * time.Millisecond
 	)
-	cases := map[string]func(w FrameWriter) Codec{
-		"statistical": func(w FrameWriter) Codec {
-			c, err := NewStatisticalCodec(w, WithFramesPerSecond(fps), WithScaleT(0))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return c
+	cases := map[string]func(w FrameWriter) *Driver{
+		"statistical": func(w FrameWriter) *Driver {
+			return newTestDriver(t, w, WithFramesPerSecond(fps), WithScaleT(0))
 		},
-		"perfect": func(w FrameWriter) Codec {
-			return newTestPerfectCodec(t, w, WithPerfectFramesPerSecond(fps))
+		"perfect": func(w FrameWriter) *Driver {
+			return newTestPerfectDriver(t, w, WithPerfectFramesPerSecond(fps))
 		},
 	}
-	for name, newCodec := range cases {
+	for name, newDriver := range cases {
 		t.Run(name, func(t *testing.T) {
 			w := &stallingWriter{delay: 25 * time.Millisecond}
-			c := newCodec(w)
-			go c.Start()
+			stop := runDriver(t, newDriver(w))
 			time.Sleep(period)
 			got := atomic.LoadInt64(&w.frames)
-			c.Close()
+			stop()
 
 			want := int64(period.Seconds() * fps)
 			if got < want-5 || got > want+2 {

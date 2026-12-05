@@ -64,7 +64,7 @@ func TestTransientFrameSequence(t *testing.T) {
 
 func TestTransientSingleFrameBurst(t *testing.T) {
 	g := newDeterministicGenerator(t, 1_000_000, 1, 13_500)
-	g.RequestKeyFrame()
+	g.RequestKeyFrame(epoch)
 
 	if f := g.Next(epoch); f.Size != 13_500 || !f.KeyFrame {
 		t.Fatalf("got %d bytes key=%t, want K_B=13500 key frame", f.Size, f.KeyFrame)
@@ -81,7 +81,7 @@ func TestTransientSingleFrameBurst(t *testing.T) {
 func TestTransientFrameSizeFloor(t *testing.T) {
 	// K_B exceeds K_d*B0, so reduced frames fall back to fs_min.
 	g := newDeterministicGenerator(t, 150_000, 8, 13_500)
-	g.RequestKeyFrame()
+	g.RequestKeyFrame(epoch)
 
 	g.Next(epoch)
 	for i := 1; i < 8; i++ {
@@ -93,7 +93,7 @@ func TestTransientFrameSizeFloor(t *testing.T) {
 
 func TestTransientNoSizeNoise(t *testing.T) {
 	g := newTestGenerator(t, WithInitialTargetBitrate(1_000_000), WithScaleB(1))
-	g.RequestKeyFrame()
+	g.RequestKeyFrame(epoch)
 	b0 := 1_000_000 / 8.0 / float64(g.fps)
 	want := int(math.Round((8*b0 - defaultBurstFrameSize) / 7))
 	if f := g.Next(epoch); f.Size != defaultBurstFrameSize {

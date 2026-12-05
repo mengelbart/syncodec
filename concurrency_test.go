@@ -10,13 +10,9 @@ type sizeWriter struct{}
 
 func (sizeWriter) WriteFrame(f Frame) { _ = f.Size }
 
-func testConcurrentBitrateUpdates(t *testing.T, c Codec) {
+func testConcurrentBitrateUpdates(t *testing.T, d *Driver) {
 	t.Helper()
-	stopped := make(chan struct{})
-	go func() {
-		c.Start()
-		close(stopped)
-	}()
+	stop := runDriver(t, d)
 
 	var wg sync.WaitGroup
 	for i := 0; i < 4; i++ {
@@ -25,37 +21,26 @@ func testConcurrentBitrateUpdates(t *testing.T, c Codec) {
 			defer wg.Done()
 			deadline := time.Now().Add(100 * time.Millisecond)
 			for r := 0; time.Now().Before(deadline); r++ {
-				c.SetTargetBitrate(500_000 + (i*1000+r%1000)*1000)
-				_ = c.GetTargetBitrate()
-				_ = c.GetRequestedTargetBitrate()
+				d.SetTargetBitrate(500_000 + (i*1000+r%1000)*1000)
+				_ = d.TargetBitrate()
+				_ = d.RequestedTargetBitrate()
+				_, _ = d.RateRange()
 				if r%50 == 0 {
-					c.RequestKeyFrame()
+					d.RequestKeyFrame()
+					d.SetFrameRate(30)
 				}
 				time.Sleep(100 * time.Microsecond)
 			}
 		}(i)
 	}
 	wg.Wait()
-
-	if err := c.Close(); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-stopped:
-	case <-time.After(time.Second):
-		t.Fatal("Start did not return after Close")
-	}
+	stop()
 }
 
-func TestStatisticalCodecConcurrentSetTargetBitrate(t *testing.T) {
-	c, err := NewStatisticalCodec(sizeWriter{}, WithFramesPerSecond(200), WithReactionLatency(time.Millisecond))
-	if err != nil {
-		t.Fatal(err)
-	}
-	testConcurrentBitrateUpdates(t, c)
+func TestStatisticalDriverConcurrentUpdates(t *testing.T) {
+	testConcurrentBitrateUpdates(t, newTestDriver(t, sizeWriter{}, WithFramesPerSecond(200), WithReactionLatency(time.Millisecond)))
 }
 
-func TestPerfectCodecConcurrentSetTargetBitrate(t *testing.T) {
-	c := newTestPerfectCodec(t, sizeWriter{}, WithPerfectFramesPerSecond(200))
-	testConcurrentBitrateUpdates(t, c)
+func TestPerfectDriverConcurrentUpdates(t *testing.T) {
+	testConcurrentBitrateUpdates(t, newTestPerfectDriver(t, sizeWriter{}, WithPerfectFramesPerSecond(200)))
 }

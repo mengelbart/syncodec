@@ -121,10 +121,10 @@ type StatisticalGenerator struct {
 	pendingBitrateBps int
 	hasPendingBitrate bool
 	// time of the request that made a bitrate pending
-	pendingSince time.Time
+	pendingSince time.Duration
 
 	// time of the last rate transition, valid if hasTransition is set
-	lastTransition time.Time
+	lastTransition time.Duration
 	hasTransition  bool
 
 	keyFrameRequested    bool
@@ -137,7 +137,7 @@ type StatisticalGenerator struct {
 	frameDurationNoiser noiser
 }
 
-// StatisticalCodecOption configures a StatisticalCodec or StatisticalGenerator.
+// StatisticalCodecOption configures a StatisticalGenerator.
 type StatisticalCodecOption func(*StatisticalGenerator) error
 
 // WithInitialTargetBitrate sets the initial target rate R_v in bit per second.
@@ -341,8 +341,8 @@ func NewStatisticalGenerator(opts ...StatisticalCodecOption) (*StatisticalGenera
 
 // TargetBitrate returns the target bitrate R_v in bit per second that applies
 // at now.
-func (g *StatisticalGenerator) TargetBitrate(now time.Time) int {
-	if at, ok := g.pendingApplyTime(); ok && !at.After(now) {
+func (g *StatisticalGenerator) TargetBitrate(now time.Duration) int {
+	if at, ok := g.pendingApplyTime(); ok && at <= now {
 		return g.pendingBitrateBps
 	}
 	return g.targetBitrateBps
@@ -368,9 +368,12 @@ func (g *StatisticalGenerator) FrameInterval() time.Duration {
 // RequestKeyFrame makes the next frame start a transient period with a K_B
 // sized frame, regardless of tau_v and the burst threshold. It does not count
 // as a rate transition for tau_v.
-func (g *StatisticalGenerator) RequestKeyFrame() {
+func (g *StatisticalGenerator) RequestKeyFrame(time.Duration) {
 	g.keyFrameRequested = true
 }
+
+// SetFrameRate is not supported yet and ignores the request.
+func (g *StatisticalGenerator) SetFrameRate(time.Duration, float64) {}
 
 func (g *StatisticalGenerator) clampBitrate(r int) int {
 	return max(g.rMin, min(r, g.rMax))
@@ -380,7 +383,7 @@ func (g *StatisticalGenerator) clampBitrate(r int) int {
 // clamped to [R_min, R_max]. It takes effect at now or tau_v after the
 // previous rate transition, whichever is later. A request replaces a pending
 // one that has not taken effect yet.
-func (g *StatisticalGenerator) SetTargetBitrate(now time.Time, r int) {
+func (g *StatisticalGenerator) SetTargetBitrate(now time.Duration, r int) {
 	g.applyPendingBitrate(now)
 	if !g.hasPendingBitrate {
 		g.hasPendingBitrate = true
@@ -392,13 +395,13 @@ func (g *StatisticalGenerator) SetTargetBitrate(now time.Time, r int) {
 
 // pendingApplyTime returns the time at which the pending request takes
 // effect, the later of the request time and tau_v after the last transition.
-func (g *StatisticalGenerator) pendingApplyTime() (time.Time, bool) {
+func (g *StatisticalGenerator) pendingApplyTime() (time.Duration, bool) {
 	if !g.hasPendingBitrate {
-		return time.Time{}, false
+		return 0, false
 	}
 	at := g.pendingSince
 	if g.hasTransition {
-		if due := g.lastTransition.Add(g.tau); due.After(at) {
+		if due := g.lastTransition + g.tau; due > at {
 			at = due
 		}
 	}
@@ -409,9 +412,9 @@ func (g *StatisticalGenerator) pendingApplyTime() (time.Time, bool) {
 // before now. Every applied change counts as a transition for tau_v damping,
 // but only a relative change above the burst threshold enters the transient
 // state.
-func (g *StatisticalGenerator) applyPendingBitrate(now time.Time) {
+func (g *StatisticalGenerator) applyPendingBitrate(now time.Duration) {
 	at, ok := g.pendingApplyTime()
-	if !ok || at.After(now) {
+	if !ok || at > now {
 		return
 	}
 	g.hasPendingBitrate = false
@@ -446,7 +449,7 @@ func (g *StatisticalGenerator) noisedInterval() time.Duration {
 
 // Next returns the frame due at now, after applying a pending rate request
 // that takes effect at or before now.
-func (g *StatisticalGenerator) Next(now time.Time) Frame {
+func (g *StatisticalGenerator) Next(now time.Duration) Frame {
 	g.applyPendingBitrate(now)
 	if g.keyFrameRequested {
 		g.keyFrameRequested = false
@@ -492,65 +495,4 @@ func (g *StatisticalGenerator) transientFrameSize() int {
 	}
 	rest := (float64(g.burstFrameCount)*g.referenceFrameSize() - kb) / float64(g.burstFrameCount-1)
 	return g.clampFrameSize(rest)
-}
-
-var _ Codec = (*StatisticalCodec)(nil)
-
-// StatisticalCodec runs a StatisticalGenerator in real time and writes its
-// frames to a FrameWriter.
-type StatisticalCodec struct {
-	driver *realtimeDriver
-}
-
-// NewStatisticalCodec returns a StatisticalCodec that writes frames to w. It
-// returns an error if an option is invalid.
-func NewStatisticalCodec(w FrameWriter, opts ...StatisticalCodecOption) (*StatisticalCodec, error) {
-	g, err := NewStatisticalGenerator(opts...)
-	if err != nil {
-		return nil, err
-	}
-	return &StatisticalCodec{driver: newRealtimeDriver(g, w)}, nil
-}
-
-// GetTargetBitrate returns the currently applied target bitrate in bit per
-// second. Requested rates are applied at most once per tau_v, see
-// GetRequestedTargetBitrate for the latest request.
-func (c *StatisticalCodec) GetTargetBitrate() int {
-	return c.driver.targetBitrate()
-}
-
-// GetRequestedTargetBitrate returns the most recently requested target bitrate
-// in bit per second, clamped to RateRange.
-func (c *StatisticalCodec) GetRequestedTargetBitrate() int {
-	return c.driver.requestedTargetBitrate()
-}
-
-// RateRange returns the range [R_min, R_max] of supported target bitrates in
-// bit per second.
-func (c *StatisticalCodec) RateRange() (min, max int) {
-	return c.driver.rateRange()
-}
-
-// RequestKeyFrame makes the next frame start a transient period with a K_B
-// sized frame, regardless of tau_v and the burst threshold. It does not count
-// as a rate transition for tau_v.
-func (c *StatisticalCodec) RequestKeyFrame() {
-	c.driver.requestKeyFrame()
-}
-
-// SetTargetBitrate requests a target bitrate of r bits per second, clamped to
-// [R_min, R_max]. The latest request is applied at most once per tau_v.
-func (c *StatisticalCodec) SetTargetBitrate(r int) {
-	c.driver.setTargetBitrate(r)
-}
-
-// Start runs the encoder loop and blocks until Close is called. See
-// Codec.Start.
-func (c *StatisticalCodec) Start() error {
-	return c.driver.start()
-}
-
-// Close stops the encoder loop. It is safe to call multiple times.
-func (c *StatisticalCodec) Close() error {
-	return c.driver.close()
 }
