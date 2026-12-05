@@ -3,7 +3,7 @@ package syncodec
 import (
 	"fmt"
 	"math"
-	"math/rand"
+	"math/rand/v2"
 	"time"
 )
 
@@ -44,9 +44,11 @@ type laplaceNoise struct {
 	scale float64
 }
 
-func newLaplaceNoise(seed int64, scale float64) *laplaceNoise {
+// newLaplaceNoise returns Laplacian noise drawn from a PCG source seeded with
+// seed and stream.
+func newLaplaceNoise(seed int64, stream uint64, scale float64) *laplaceNoise {
 	return &laplaceNoise{
-		rnd:   rand.New(rand.NewSource(seed)),
+		rnd:   rand.New(rand.NewPCG(uint64(seed), stream)),
 		scale: scale,
 	}
 }
@@ -111,7 +113,8 @@ type StatisticalGenerator struct {
 	// relative rate change above which a rate update triggers a burst
 	burstThreshold float64
 
-	// seed of the frame size noise, the frame interval noise uses seed+1
+	// seed of the PCG sources of the frame size noise (stream 0) and the
+	// frame interval noise (stream 1)
 	seed int64
 
 	// latest requested target bitrate
@@ -320,8 +323,8 @@ func NewStatisticalGenerator(opts ...StatisticalCodecOption) (*StatisticalGenera
 		return nil, fmt.Errorf("burst frame size %d outside frame size bounds [%d, %d]", g.burstFrameSize, g.frameSizeMin, g.frameSizeMax)
 	}
 
-	g.frameSizeNoiser = newLaplaceNoise(g.seed, g.scaleB)
-	g.frameDurationNoiser = newLaplaceNoise(g.seed+1, g.scaleT)
+	g.frameSizeNoiser = newLaplaceNoise(g.seed, 0, g.scaleB)
+	g.frameDurationNoiser = newLaplaceNoise(g.seed, 1, g.scaleT)
 	g.targetBitrateBps = g.clampBitrate(g.targetBitrateBps)
 	g.pendingBitrateBps = g.targetBitrateBps
 
