@@ -67,33 +67,35 @@ func main() {
 }
 ```
 
-`NewPerfectGenerator` is used the same way with `PerfectCodecOption`s.
+`NewPerfectGenerator` is used the same way.
 
 ## Parameters
 
-Statistical model options (`StatisticalCodecOption`):
+All models share one `Config` struct. `DefaultConfig()` returns the RFC 8593 example values and `Validate()` reports invalid parameters.
+`NewStatisticalGenerator(opts ...Option)` and `NewPerfectGenerator(opts ...Option)` start from `DefaultConfig()` and apply the options, which set `Config` fields.
+`NewStatisticalGeneratorFromConfig(cfg)` and `NewPerfectGeneratorFromConfig(cfg)` take a `Config` directly.
+Both return an error if the config is invalid. A model ignores the fields it does not use.
 
-| RFC 8593 name | Description | Option | Default |
-| --- | --- | --- | --- |
-| R_v | Initial target rate | `WithInitialTargetBitrate` | 1 Mbps |
-| FPS | Frame rate | `WithFramesPerSecond` | 30 |
-| tau_v | Encoder reaction latency | `WithReactionLatency` | 200 ms |
-| K_d | Transient burst duration in frames | `WithBurstFrames` | 8 |
-| K_B | Size of the first transient frame, fixed | `WithBurstFrameSize` | 13.5 KB |
-| K_B | Size of the first transient frame, as a multiple of B0 = R_v/8/FPS | `WithBurstFrameSizeFactor` | unset |
-| SCALE_t | Scale of the Laplacian frame interval noise | `WithScaleT` | 0.15 |
-| SCALE_B | Scale of the Laplacian frame size noise | `WithScaleB` | 0.15 |
-| R_min, R_max | Rate range | `WithRateRange` | 150 kbps, 1.5 Mbps |
-| fs_min, fs_max | Frame size bounds | `WithFrameSizeBounds` | 10 bytes, 1 MB |
-| | Relative rate change that starts a transient period | `WithBurstThreshold` | 0.1 |
-| | Seed of the noise sources | `WithSeed` | current time |
+```go
+cfg := syncodec.DefaultConfig()
+cfg.Seed = 1
+cfg.ReactionLatency = 100 * time.Millisecond
+g, err := syncodec.NewStatisticalGeneratorFromConfig(cfg)
+```
 
-Perfect model options (`PerfectCodecOption`):
-
-| RFC 8593 name | Description | Option | Default |
-| --- | --- | --- | --- |
-| R_v | Initial target rate | `WithPerfectInitialTargetBitrate` | 1 Mbps |
-| FPS | Frame rate | `WithPerfectFramesPerSecond` | 30 |
-| R_min, R_max | Rate range | `WithPerfectRateRange` | 150 kbps, 1.5 Mbps |
+| RFC 8593 name | Description | `Config` field | Option | Default | Models |
+| --- | --- | --- | --- | --- | --- |
+| R_v | Initial target rate | `TargetBitrate` | `WithInitialTargetBitrate` | 1 Mbps | statistical, perfect |
+| FPS | Frame rate | `FPS` | `WithFramesPerSecond` | 30 | statistical, perfect |
+| R_min, R_max | Rate range | `RMin`, `RMax` | `WithRateRange` | 150 kbps, 1.5 Mbps | statistical, perfect |
+| tau_v | Encoder reaction latency | `ReactionLatency` | `WithReactionLatency` | 200 ms | statistical |
+| K_d | Transient burst duration in frames | `BurstFrames` | `WithBurstFrames` | 8 | statistical |
+| K_B | Size of the first transient frame, fixed | `BurstFrameSize` | `WithBurstFrameSize` | 13.5 KB | statistical |
+| K_B | Size of the first transient frame, as a multiple of B0 = R_v/8/FPS, overrides the fixed size | `BurstFrameSizeFactor` | `WithBurstFrameSizeFactor` | unset (0) | statistical |
+| SCALE_t | Scale of the Laplacian frame interval noise | `ScaleT` | `WithScaleT` | 0.15 | statistical |
+| SCALE_B | Scale of the Laplacian frame size noise | `ScaleB` | `WithScaleB` | 0.15 | statistical |
+| fs_min, fs_max | Frame size bounds | `FrameSizeMin`, `FrameSizeMax` | `WithFrameSizeBounds` | 10 bytes, 1 MB | statistical |
+| | Relative rate change that starts a transient period | `BurstThreshold` | `WithBurstThreshold` | 0.1 | statistical |
+| | Seed of the noise sources | `Seed` | `WithSeed` | current time | statistical |
 
 Rates are in bit per second and sizes in bytes.

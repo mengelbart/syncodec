@@ -105,7 +105,7 @@ func TestStatisticalDriverFrameTimeline(t *testing.T) {
 
 func TestPerfectDriverFrameTimeline(t *testing.T) {
 	w := make(chanWriter, 64)
-	d := newTestPerfectDriver(t, w, WithPerfectFramesPerSecond(200))
+	d := newTestPerfectDriver(t, w, WithFramesPerSecond(200))
 	frames := collectFrames(t, d, w, 20)
 	checkTimeline(t, frames, 1_000_000)
 	for i, f := range frames {

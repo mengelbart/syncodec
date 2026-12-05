@@ -22,7 +22,7 @@ func TestTransientFrameSequence(t *testing.T) {
 			g := newDeterministicGenerator(t, tc.rate/2, tc.burstCount, tc.burstSize)
 			t0 := g.FrameInterval()
 
-			b0 := float64(tc.rate) / 8.0 / float64(g.fps)
+			b0 := float64(tc.rate) / 8.0 / float64(g.cfg.FPS)
 			if float64(tc.burstSize) > float64(tc.burstCount)*b0 {
 				t.Fatalf("test case requires K_B <= K_d*B0")
 			}
@@ -72,7 +72,7 @@ func TestTransientSingleFrameBurst(t *testing.T) {
 	if g.remainingBurstFrames != 0 {
 		t.Fatalf("remainingBurstFrames = %d, want 0", g.remainingBurstFrames)
 	}
-	steady := int(math.Round(1_000_000 / 8.0 / float64(g.fps)))
+	steady := int(math.Round(1_000_000 / 8.0 / float64(g.cfg.FPS)))
 	if f := g.Next(at(g.FrameInterval())); f.Size != steady {
 		t.Fatalf("got %d bytes, want steady %d", f.Size, steady)
 	}
@@ -94,7 +94,7 @@ func TestTransientFrameSizeFloor(t *testing.T) {
 func TestTransientNoSizeNoise(t *testing.T) {
 	g := newTestGenerator(t, WithInitialTargetBitrate(1_000_000), WithScaleB(1))
 	g.RequestKeyFrame(epoch)
-	b0 := 1_000_000 / 8.0 / float64(g.fps)
+	b0 := 1_000_000 / 8.0 / float64(g.cfg.FPS)
 	want := int(math.Round((8*b0 - defaultBurstFrameSize) / 7))
 	if f := g.Next(epoch); f.Size != defaultBurstFrameSize {
 		t.Errorf("frame 0: got %d bytes, want K_B=%d", f.Size, defaultBurstFrameSize)

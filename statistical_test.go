@@ -22,9 +22,9 @@ func at(d time.Duration) time.Duration {
 }
 
 // newTestGenerator returns a generator with rate range [defaultRMin, testRMax].
-func newTestGenerator(t *testing.T, opts ...StatisticalCodecOption) *StatisticalGenerator {
+func newTestGenerator(t *testing.T, opts ...Option) *StatisticalGenerator {
 	t.Helper()
-	opts = append([]StatisticalCodecOption{WithRateRange(defaultRMin, testRMax), WithSeed(1)}, opts...)
+	opts = append([]Option{WithRateRange(defaultRMin, testRMax), WithSeed(1)}, opts...)
 	g, err := NewStatisticalGenerator(opts...)
 	if err != nil {
 		t.Fatal(err)
@@ -34,9 +34,9 @@ func newTestGenerator(t *testing.T, opts ...StatisticalCodecOption) *Statistical
 
 // newDeterministicGenerator returns a generator without frame size and frame
 // interval noise.
-func newDeterministicGenerator(t *testing.T, rate, burstCount, burstSize int, opts ...StatisticalCodecOption) *StatisticalGenerator {
+func newDeterministicGenerator(t *testing.T, rate, burstCount, burstSize int, opts ...Option) *StatisticalGenerator {
 	t.Helper()
-	opts = append([]StatisticalCodecOption{
+	opts = append([]Option{
 		WithInitialTargetBitrate(rate),
 		WithBurstFrames(burstCount),
 		WithBurstFrameSize(burstSize),
@@ -73,7 +73,7 @@ func TestLaplaceNoiseDistribution(t *testing.T) {
 
 // frameSequence returns n frames of a generator scheduled on its own
 // timeline, with a rate change and a key frame request in between.
-func frameSequence(t *testing.T, n int, opts ...StatisticalCodecOption) []Frame {
+func frameSequence(t *testing.T, n int, opts ...Option) []Frame {
 	t.Helper()
 	g, err := NewStatisticalGenerator(opts...)
 	if err != nil {

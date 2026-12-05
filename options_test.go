@@ -9,32 +9,32 @@ import (
 func TestInvalidOptions(t *testing.T) {
 	cases := []struct {
 		name string
-		opts []StatisticalCodecOption
+		opts []Option
 	}{
-		{"zero initial rate", []StatisticalCodecOption{WithInitialTargetBitrate(0)}},
-		{"negative initial rate", []StatisticalCodecOption{WithInitialTargetBitrate(-1)}},
-		{"zero fps", []StatisticalCodecOption{WithFramesPerSecond(0)}},
-		{"negative fps", []StatisticalCodecOption{WithFramesPerSecond(-30)}},
-		{"negative scaleB", []StatisticalCodecOption{WithScaleB(-0.1)}},
-		{"NaN scaleB", []StatisticalCodecOption{WithScaleB(math.NaN())}},
-		{"infinite scaleB", []StatisticalCodecOption{WithScaleB(math.Inf(1))}},
-		{"negative scaleT", []StatisticalCodecOption{WithScaleT(-0.1)}},
-		{"NaN scaleT", []StatisticalCodecOption{WithScaleT(math.NaN())}},
-		{"negative burst threshold", []StatisticalCodecOption{WithBurstThreshold(-1)}},
-		{"NaN burst threshold", []StatisticalCodecOption{WithBurstThreshold(math.NaN())}},
-		{"negative reaction latency", []StatisticalCodecOption{WithReactionLatency(-time.Millisecond)}},
-		{"zero burst frames", []StatisticalCodecOption{WithBurstFrames(0)}},
-		{"zero burst frame size", []StatisticalCodecOption{WithBurstFrameSize(0)}},
-		{"zero burst frame size factor", []StatisticalCodecOption{WithBurstFrameSizeFactor(0)}},
-		{"NaN burst frame size factor", []StatisticalCodecOption{WithBurstFrameSizeFactor(math.NaN())}},
-		{"zero min rate", []StatisticalCodecOption{WithRateRange(0, 1_000_000)}},
-		{"min rate above max rate", []StatisticalCodecOption{WithRateRange(2_000_000, 1_000_000)}},
-		{"zero min frame size", []StatisticalCodecOption{WithFrameSizeBounds(0, 1000)}},
-		{"min frame size above max", []StatisticalCodecOption{WithFrameSizeBounds(1000, 10)}},
-		{"burst frame size above fs_max", []StatisticalCodecOption{
+		{"zero initial rate", []Option{WithInitialTargetBitrate(0)}},
+		{"negative initial rate", []Option{WithInitialTargetBitrate(-1)}},
+		{"zero fps", []Option{WithFramesPerSecond(0)}},
+		{"negative fps", []Option{WithFramesPerSecond(-30)}},
+		{"negative scaleB", []Option{WithScaleB(-0.1)}},
+		{"NaN scaleB", []Option{WithScaleB(math.NaN())}},
+		{"infinite scaleB", []Option{WithScaleB(math.Inf(1))}},
+		{"negative scaleT", []Option{WithScaleT(-0.1)}},
+		{"NaN scaleT", []Option{WithScaleT(math.NaN())}},
+		{"negative burst threshold", []Option{WithBurstThreshold(-1)}},
+		{"NaN burst threshold", []Option{WithBurstThreshold(math.NaN())}},
+		{"negative reaction latency", []Option{WithReactionLatency(-time.Millisecond)}},
+		{"zero burst frames", []Option{WithBurstFrames(0)}},
+		{"zero burst frame size", []Option{WithBurstFrameSize(0)}},
+		{"negative burst frame size factor", []Option{WithBurstFrameSizeFactor(-1)}},
+		{"NaN burst frame size factor", []Option{WithBurstFrameSizeFactor(math.NaN())}},
+		{"zero min rate", []Option{WithRateRange(0, 1_000_000)}},
+		{"min rate above max rate", []Option{WithRateRange(2_000_000, 1_000_000)}},
+		{"zero min frame size", []Option{WithFrameSizeBounds(0, 1000)}},
+		{"min frame size above max", []Option{WithFrameSizeBounds(1000, 10)}},
+		{"burst frame size above fs_max", []Option{
 			WithBurstFrameSize(2_000_000),
 		}},
-		{"burst frame size below fs_min", []StatisticalCodecOption{
+		{"burst frame size below fs_min", []Option{
 			WithFrameSizeBounds(100, 1000), WithBurstFrameSize(50),
 		}},
 	}
@@ -64,9 +64,9 @@ func TestValidOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.rMin != 500_000 || g.rMax != 5_000_000 || g.TargetBitrate(epoch) != 5_000_000 ||
-		g.fps != 60 || g.tau != 0 || g.burstFrameCount != 1 || g.burstFrameSize != 20_000 ||
-		g.frameSizeMin != 1 || g.frameSizeMax != 50_000 || g.burstThreshold != 0.5 || g.seed != 7 {
+	if g.cfg.RMin != 500_000 || g.cfg.RMax != 5_000_000 || g.TargetBitrate(epoch) != 5_000_000 ||
+		g.cfg.FPS != 60 || g.cfg.ReactionLatency != 0 || g.cfg.BurstFrames != 1 || g.cfg.BurstFrameSize != 20_000 ||
+		g.cfg.FrameSizeMin != 1 || g.cfg.FrameSizeMax != 50_000 || g.cfg.BurstThreshold != 0.5 || g.cfg.Seed != 7 {
 		t.Errorf("options not applied: %+v", g)
 	}
 }
@@ -76,9 +76,9 @@ func TestStatisticalGeneratorDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.TargetBitrate(epoch) != defaultTargetBitrateBps || g.fps != defaultFPS || g.tau != defaultTau ||
-		g.burstFrameCount != defaultBurstFrameCount || g.burstFrameSize != defaultBurstFrameSize ||
-		g.rMin != defaultRMin || g.rMax != defaultRMax || g.scaleB != defaultScaleB || g.scaleT != defaultScaleT {
+	if g.TargetBitrate(epoch) != defaultTargetBitrateBps || g.cfg.FPS != defaultFPS || g.cfg.ReactionLatency != defaultTau ||
+		g.cfg.BurstFrames != defaultBurstFrameCount || g.cfg.BurstFrameSize != defaultBurstFrameSize ||
+		g.cfg.RMin != defaultRMin || g.cfg.RMax != defaultRMax || g.cfg.ScaleB != defaultScaleB || g.cfg.ScaleT != defaultScaleT {
 		t.Errorf("defaults not applied: %+v", g)
 	}
 }
@@ -87,7 +87,7 @@ func TestBurstFrameSizeFactor(t *testing.T) {
 	g := newTestGenerator(t, WithInitialTargetBitrate(2_400_000), WithBurstFrames(4), WithBurstFrameSizeFactor(3), WithScaleB(0))
 	g.RequestKeyFrame(epoch)
 
-	b0 := 2_400_000 / 8.0 / float64(g.fps)
+	b0 := 2_400_000 / 8.0 / float64(g.cfg.FPS)
 	if got, want := g.Next(epoch).Size, int(math.Round(3*b0)); got != want {
 		t.Errorf("first transient frame: got %d bytes, want %d", got, want)
 	}

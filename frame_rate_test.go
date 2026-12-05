@@ -28,7 +28,7 @@ func TestFrameRateWithStallingWriter(t *testing.T) {
 			return newTestDriver(t, w, WithFramesPerSecond(fps), WithScaleT(0))
 		},
 		"perfect": func(w FrameWriter) *Driver {
-			return newTestPerfectDriver(t, w, WithPerfectFramesPerSecond(fps))
+			return newTestPerfectDriver(t, w, WithFramesPerSecond(fps))
 		},
 	}
 	for name, newDriver := range cases {

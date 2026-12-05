@@ -42,5 +42,5 @@ func TestStatisticalDriverConcurrentUpdates(t *testing.T) {
 }
 
 func TestPerfectDriverConcurrentUpdates(t *testing.T) {
-	testConcurrentBitrateUpdates(t, newTestPerfectDriver(t, sizeWriter{}, WithPerfectFramesPerSecond(200)))
+	testConcurrentBitrateUpdates(t, newTestPerfectDriver(t, sizeWriter{}, WithFramesPerSecond(200)))
 }

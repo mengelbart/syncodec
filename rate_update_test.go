@@ -48,7 +48,7 @@ func TestBitrateClamping(t *testing.T) {
 
 func TestPendingBitrateAppliedAfterTau(t *testing.T) {
 	g := newTestGenerator(t, WithInitialTargetBitrate(1_000_000))
-	tau := g.tau
+	tau := g.cfg.ReactionLatency
 
 	g.SetTargetBitrate(epoch, 2_000_000)
 	if got := g.TargetBitrate(epoch); got != 2_000_000 {
@@ -86,7 +86,7 @@ func TestPendingBitrateAppliedAfterTau(t *testing.T) {
 func TestPendingBitrateAppliedAtRequestAfterTau(t *testing.T) {
 	g := newTestGenerator(t, WithInitialTargetBitrate(1_000_000))
 	g.SetTargetBitrate(epoch, 2_000_000)
-	later := at(3 * g.tau)
+	later := at(3 * g.cfg.ReactionLatency)
 	g.SetTargetBitrate(later, 3_000_000)
 	if got := g.TargetBitrate(later); got != 3_000_000 {
 		t.Fatalf("got %v, want 3000000", got)
@@ -117,7 +117,7 @@ func TestRequestedTargetBitrate(t *testing.T) {
 	if got := g.RequestedTargetBitrate(); got != 3_000_000 {
 		t.Errorf("requested = %v, want 3000000", got)
 	}
-	if got := g.TargetBitrate(at(g.tau)); got != 3_000_000 {
+	if got := g.TargetBitrate(at(g.cfg.ReactionLatency)); got != 3_000_000 {
 		t.Errorf("applied = %v, want 3000000", got)
 	}
 }
@@ -146,7 +146,7 @@ func TestBurstThreshold(t *testing.T) {
 				t.Errorf("burst = %v, want %v", f.KeyFrame, tc.wantBurst)
 			}
 			if !tc.wantBurst {
-				b0 := float64(tc.rate) / 8 / float64(g.fps)
+				b0 := float64(tc.rate) / 8 / float64(g.cfg.FPS)
 				if want := g.clampFrameSize(b0); f.Size != want {
 					t.Errorf("size = %d, want steady %d", f.Size, want)
 				}
@@ -161,8 +161,8 @@ func TestBurstThresholdOption(t *testing.T) {
 	if f := g.Next(epoch); f.KeyFrame {
 		t.Error("change of 50% entered transient state with threshold 0.6")
 	}
-	g.SetTargetBitrate(at(g.tau), 150_000)
-	if f := g.Next(at(g.tau)); !f.KeyFrame {
+	g.SetTargetBitrate(at(g.cfg.ReactionLatency), 150_000)
+	if f := g.Next(at(g.cfg.ReactionLatency)); !f.KeyFrame {
 		t.Error("change of 90% did not enter transient state with threshold 0.6")
 	}
 }
@@ -174,7 +174,7 @@ func TestSmallChangeIsDamped(t *testing.T) {
 	if got := g.TargetBitrate(at(time.Millisecond)); got != 1_050_000 {
 		t.Errorf("small change not subject to tau: got %v, want 1050000", got)
 	}
-	if got := g.TargetBitrate(at(g.tau)); got != 1_000_000 {
+	if got := g.TargetBitrate(at(g.cfg.ReactionLatency)); got != 1_000_000 {
 		t.Errorf("got %v, want 1000000", got)
 	}
 }

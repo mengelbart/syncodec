@@ -8,9 +8,9 @@ import (
 
 // newTestDriver returns a driver of a statistical generator with rate range
 // [defaultRMin, testRMax].
-func newTestDriver(t *testing.T, w FrameWriter, opts ...StatisticalCodecOption) *Driver {
+func newTestDriver(t *testing.T, w FrameWriter, opts ...Option) *Driver {
 	t.Helper()
-	opts = append([]StatisticalCodecOption{WithRateRange(defaultRMin, testRMax)}, opts...)
+	opts = append([]Option{WithRateRange(defaultRMin, testRMax)}, opts...)
 	g, err := NewStatisticalGenerator(opts...)
 	if err != nil {
 		t.Fatal(err)
@@ -19,7 +19,7 @@ func newTestDriver(t *testing.T, w FrameWriter, opts ...StatisticalCodecOption) 
 }
 
 // newTestPerfectDriver returns a driver of a perfect generator.
-func newTestPerfectDriver(t *testing.T, w FrameWriter, opts ...PerfectCodecOption) *Driver {
+func newTestPerfectDriver(t *testing.T, w FrameWriter, opts ...Option) *Driver {
 	t.Helper()
 	return NewDriver(newTestPerfectGenerator(t, opts...), w)
 }

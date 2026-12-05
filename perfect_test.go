@@ -9,14 +9,14 @@ import (
 func TestPerfectGeneratorInvalidOptions(t *testing.T) {
 	cases := []struct {
 		name string
-		opts []PerfectCodecOption
+		opts []Option
 	}{
-		{"zero initial rate", []PerfectCodecOption{WithPerfectInitialTargetBitrate(0)}},
-		{"negative initial rate", []PerfectCodecOption{WithPerfectInitialTargetBitrate(-1)}},
-		{"zero fps", []PerfectCodecOption{WithPerfectFramesPerSecond(0)}},
-		{"negative fps", []PerfectCodecOption{WithPerfectFramesPerSecond(-30)}},
-		{"zero min rate", []PerfectCodecOption{WithPerfectRateRange(0, 1_000_000)}},
-		{"min rate above max rate", []PerfectCodecOption{WithPerfectRateRange(2_000_000, 1_000_000)}},
+		{"zero initial rate", []Option{WithInitialTargetBitrate(0)}},
+		{"negative initial rate", []Option{WithInitialTargetBitrate(-1)}},
+		{"zero fps", []Option{WithFramesPerSecond(0)}},
+		{"negative fps", []Option{WithFramesPerSecond(-30)}},
+		{"zero min rate", []Option{WithRateRange(0, 1_000_000)}},
+		{"min rate above max rate", []Option{WithRateRange(2_000_000, 1_000_000)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -27,7 +27,7 @@ func TestPerfectGeneratorInvalidOptions(t *testing.T) {
 	}
 }
 
-func newTestPerfectGenerator(t *testing.T, opts ...PerfectCodecOption) *PerfectGenerator {
+func newTestPerfectGenerator(t *testing.T, opts ...Option) *PerfectGenerator {
 	t.Helper()
 	g, err := NewPerfectGenerator(opts...)
 	if err != nil {
@@ -48,9 +48,9 @@ func TestPerfectGeneratorExactLongTermRate(t *testing.T) {
 	}
 	for _, tc := range cases {
 		g := newTestPerfectGenerator(t,
-			WithPerfectRateRange(1, testRMax),
-			WithPerfectFramesPerSecond(tc.fps),
-			WithPerfectInitialTargetBitrate(tc.rate),
+			WithRateRange(1, testRMax),
+			WithFramesPerSecond(tc.fps),
+			WithInitialTargetBitrate(tc.rate),
 		)
 		const seconds = 3600
 		b0 := tc.rate / (8 * tc.fps)
@@ -71,7 +71,7 @@ func TestPerfectGeneratorExactLongTermRate(t *testing.T) {
 }
 
 func TestPerfectGeneratorFrameMetadata(t *testing.T) {
-	g := newTestPerfectGenerator(t, WithPerfectFramesPerSecond(50))
+	g := newTestPerfectGenerator(t, WithFramesPerSecond(50))
 	for i := uint64(0); i < 5; i++ {
 		now := at(time.Duration(i) * 20 * time.Millisecond)
 		f := g.Next(now)
@@ -82,7 +82,7 @@ func TestPerfectGeneratorFrameMetadata(t *testing.T) {
 }
 
 func TestPerfectGeneratorRateChangeAppliesImmediately(t *testing.T) {
-	g := newTestPerfectGenerator(t, WithPerfectFramesPerSecond(25))
+	g := newTestPerfectGenerator(t, WithFramesPerSecond(25))
 	g.Next(epoch)
 	g.SetTargetBitrate(at(time.Millisecond), 600_000)
 	if got := g.TargetBitrate(at(time.Millisecond)); got != 600_000 {
@@ -103,7 +103,7 @@ func TestPerfectGeneratorKeyFrameIgnored(t *testing.T) {
 }
 
 func TestPerfectGeneratorFrameSizeLargeRate(t *testing.T) {
-	g := newTestPerfectGenerator(t, WithPerfectRateRange(1, math.MaxInt), WithPerfectInitialTargetBitrate(math.MaxInt))
+	g := newTestPerfectGenerator(t, WithRateRange(1, math.MaxInt), WithInitialTargetBitrate(math.MaxInt))
 	for i := 0; i < 10; i++ {
 		if n := g.Next(epoch).Size; n <= 0 {
 			t.Fatalf("frame %d: size %d overflowed", i, n)
@@ -113,8 +113,8 @@ func TestPerfectGeneratorFrameSizeLargeRate(t *testing.T) {
 
 func TestPerfectGeneratorClamping(t *testing.T) {
 	g := newTestPerfectGenerator(t,
-		WithPerfectRateRange(500_000, 2_000_000),
-		WithPerfectInitialTargetBitrate(5_000_000),
+		WithRateRange(500_000, 2_000_000),
+		WithInitialTargetBitrate(5_000_000),
 	)
 	if lo, hi := g.RateRange(); lo != 500_000 || hi != 2_000_000 {
 		t.Errorf("RateRange = [%v, %v], want [500000, 2000000]", lo, hi)
@@ -138,7 +138,7 @@ func TestPerfectGeneratorClamping(t *testing.T) {
 
 func TestPerfectGeneratorDefaults(t *testing.T) {
 	g := newTestPerfectGenerator(t)
-	if g.fps != defaultFPS || g.TargetBitrate(epoch) != defaultTargetBitrateBps || g.rMin != defaultRMin || g.rMax != defaultRMax {
+	if g.cfg.FPS != defaultFPS || g.TargetBitrate(epoch) != defaultTargetBitrateBps || g.cfg.RMin != defaultRMin || g.cfg.RMax != defaultRMax {
 		t.Errorf("defaults not applied: %+v", g)
 	}
 }
