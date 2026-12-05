@@ -27,6 +27,10 @@ func testConcurrentBitrateUpdates(t *testing.T, c Codec) {
 			for r := 0; time.Now().Before(deadline); r++ {
 				c.SetTargetBitrate(500_000 + (i*1000+r%1000)*1000)
 				_ = c.GetTargetBitrate()
+				_ = c.GetRequestedTargetBitrate()
+				if r%50 == 0 {
+					c.RequestKeyFrame()
+				}
 				time.Sleep(100 * time.Microsecond)
 			}
 		}(i)

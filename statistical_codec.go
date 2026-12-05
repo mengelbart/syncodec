@@ -53,7 +53,7 @@ func (l *laplaceNoise) noise() float64 {
 var _ Codec = (*StatisticalCodec)(nil)
 
 type StatisticalCodec struct {
-	// requested target bitrate
+	// applied target bitrate
 	targetBitrateBps int
 
 	// Frames per second
@@ -98,9 +98,10 @@ type StatisticalCodec struct {
 
 	targetBitrateLock       sync.Mutex
 	targetBitrateChan       chan struct{}
-	pendingBitrateBps       int
+	pendingBitrateBps       int // latest requested target bitrate
 	hasPendingBitrate       bool
 	lastTargetBitrateUpdate time.Time
+	keyFrameRequested       bool
 
 	remainingBurstFrames int
 
@@ -212,16 +213,44 @@ func NewStatisticalEncoder(w FrameWriter, opts ...StatisticalCodecOption) (*Stat
 	sc.frameSizeNoiser = newLaplaceNoise(sc.seed, sc.scaleB)
 	sc.frameDurationNoiser = newLaplaceNoise(sc.seed+1, sc.scaleT)
 	sc.targetBitrateBps = sc.clampBitrate(sc.targetBitrateBps)
+	sc.pendingBitrateBps = sc.targetBitrateBps
 
 	return sc, nil
 }
 
-// GetTargetBitrate returns the current target bitrate in bit per second.
+// GetTargetBitrate returns the currently applied target bitrate in bit per
+// second. A rate requested by SetTargetBitrate is applied at most once per tau,
+// see GetRequestedTargetBitrate for the latest request.
 func (c *StatisticalCodec) GetTargetBitrate() int {
 	c.targetBitrateLock.Lock()
 	defer c.targetBitrateLock.Unlock()
 
 	return c.targetBitrateBps
+}
+
+// GetRequestedTargetBitrate returns the most recently requested target bitrate
+// in bit per second, clamped to RateRange.
+func (c *StatisticalCodec) GetRequestedTargetBitrate() int {
+	c.targetBitrateLock.Lock()
+	defer c.targetBitrateLock.Unlock()
+
+	return c.pendingBitrateBps
+}
+
+// RateRange returns the range [R_min, R_max] of supported target bitrates in
+// bit per second.
+func (c *StatisticalCodec) RateRange() (min, max int) {
+	return c.rMin, c.rMax
+}
+
+// RequestKeyFrame makes the next frame start a transient period with a K_B
+// sized frame, regardless of tau and the burst threshold. It does not count as
+// a rate transition for tau.
+func (c *StatisticalCodec) RequestKeyFrame() {
+	c.targetBitrateLock.Lock()
+	defer c.targetBitrateLock.Unlock()
+
+	c.keyFrameRequested = true
 }
 
 func (c *StatisticalCodec) clampBitrate(r int) int {
@@ -285,6 +314,13 @@ func (c *StatisticalCodec) nextFrame() Frame {
 		TargetBitrate: c.targetBitrateBps,
 	}
 	c.seq++
+
+	c.targetBitrateLock.Lock()
+	if c.keyFrameRequested {
+		c.keyFrameRequested = false
+		c.remainingBurstFrames = c.burstFrameCount
+	}
+	c.targetBitrateLock.Unlock()
 
 	if c.remainingBurstFrames > 0 {
 		f.Size = c.transientFrameSize()

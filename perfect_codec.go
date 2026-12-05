@@ -1,6 +1,7 @@
 package syncodec
 
 import (
+	"math"
 	"sync"
 	"time"
 )
@@ -33,6 +34,21 @@ func (c *PerfectCodec) GetTargetBitrate() int {
 	c.targetBitrateLock.Lock()
 	defer c.targetBitrateLock.Unlock()
 	return c.targetBitrateBps
+}
+
+// GetRequestedTargetBitrate returns the same value as GetTargetBitrate, since
+// PerfectCodec applies rate requests immediately.
+func (c *PerfectCodec) GetRequestedTargetBitrate() int {
+	return c.GetTargetBitrate()
+}
+
+// RequestKeyFrame is a no-op. PerfectCodec does not model I-frames.
+func (c *PerfectCodec) RequestKeyFrame() {}
+
+// RateRange returns [0, math.MaxInt]. PerfectCodec does not limit the target
+// bitrate.
+func (c *PerfectCodec) RateRange() (min, max int) {
+	return 0, math.MaxInt
 }
 
 // SetTargetBitrate sets the target bitrate to r bits per second.

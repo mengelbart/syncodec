@@ -43,8 +43,24 @@ func (f Frame) String() string {
 }
 
 type Codec interface {
+	// GetTargetBitrate returns the target bitrate in bit per second that the
+	// encoder currently produces frames for.
 	GetTargetBitrate() int
+
+	// GetRequestedTargetBitrate returns the most recently requested target
+	// bitrate in bit per second, after clamping to RateRange. It differs from
+	// GetTargetBitrate while a request waits to be applied.
+	GetRequestedTargetBitrate() int
+
+	// SetTargetBitrate requests a new target bitrate in bit per second.
 	SetTargetBitrate(int)
+
+	// RequestKeyFrame requests an I-frame for the next frame.
+	RequestKeyFrame()
+
+	// RateRange returns the range [min, max] of supported target bitrates in
+	// bit per second.
+	RateRange() (min, max int)
 
 	// Start runs the encoder loop and blocks until Close is called. Frames
 	// are written from the goroutine calling Start, so WriteFrame must not
