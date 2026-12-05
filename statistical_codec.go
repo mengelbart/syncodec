@@ -8,10 +8,6 @@ import (
 	"time"
 )
 
-func init() {
-	rand.Seed(time.Now().UnixNano())
-}
-
 const (
 	defaultTargetBitrateBps = 1_000_000 // 1 Mbps
 	defaultFPS              = 30
@@ -43,10 +39,14 @@ type laplaceNoise struct {
 	scale float64
 }
 
-func (l laplaceNoise) noise() float64 {
-	if l.rnd == nil {
-		l.rnd = rand.New(rand.NewSource(time.Now().UnixNano()))
+func newLaplaceNoise(seed int64, scale float64) *laplaceNoise {
+	return &laplaceNoise{
+		rnd:   rand.New(rand.NewSource(seed)),
+		scale: scale,
 	}
+}
+
+func (l *laplaceNoise) noise() float64 {
 	e1 := -l.scale * math.Log(l.rnd.Float64())
 	e2 := -l.scale * math.Log(l.rnd.Float64())
 	return e1 - e2
@@ -92,6 +92,9 @@ type StatisticalCodec struct {
 
 	// relative rate change above which a rate update triggers a burst
 	burstThreshold float64
+
+	// seed of the frame size noise, the frame interval noise uses seed+1
+	seed int64
 
 	// internal types
 
@@ -153,6 +156,14 @@ func WithBurstThreshold(threshold float64) StatisticalCodecOption {
 	}
 }
 
+// WithSeed sets the seed of the frame size and frame interval noise sources.
+func WithSeed(seed int64) StatisticalCodecOption {
+	return func(sc *StatisticalCodec) error {
+		sc.seed = seed
+		return nil
+	}
+}
+
 func min(a, b int) int {
 	if a < b {
 		return a
@@ -181,6 +192,7 @@ func NewStatisticalEncoder(w FrameWriter, opts ...StatisticalCodecOption) (*Stat
 		scaleB:                  defaultScaleB,
 		scaleT:                  defaultScaleT,
 		burstThreshold:          defaultBurstThreshold,
+		seed:                    time.Now().UnixNano(),
 		targetBitrateLock:       sync.Mutex{},
 		targetBitrateChan:       make(chan struct{}, 1),
 		lastTargetBitrateUpdate: time.Time{},
@@ -196,14 +208,8 @@ func NewStatisticalEncoder(w FrameWriter, opts ...StatisticalCodecOption) (*Stat
 		}
 	}
 
-	sc.frameSizeNoiser = laplaceNoise{
-		rnd:   rand.New(rand.NewSource(time.Now().UnixNano())),
-		scale: sc.scaleB,
-	}
-	sc.frameDurationNoiser = laplaceNoise{
-		rnd:   rand.New(rand.NewSource(time.Now().UnixNano())),
-		scale: sc.scaleT,
-	}
+	sc.frameSizeNoiser = newLaplaceNoise(sc.seed, sc.scaleB)
+	sc.frameDurationNoiser = newLaplaceNoise(sc.seed+1, sc.scaleT)
 	sc.targetBitrateBps = sc.clampBitrate(sc.targetBitrateBps)
 
 	return sc, nil
