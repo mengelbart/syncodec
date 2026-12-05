@@ -47,9 +47,7 @@ func newLaplaceNoise(seed int64, scale float64) *laplaceNoise {
 }
 
 func (l *laplaceNoise) noise() float64 {
-	e1 := -l.scale * math.Log(l.rnd.Float64())
-	e2 := -l.scale * math.Log(l.rnd.Float64())
-	return e1 - e2
+	return l.scale * (l.rnd.ExpFloat64() - l.rnd.ExpFloat64())
 }
 
 var _ Codec = (*StatisticalCodec)(nil)
