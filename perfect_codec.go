@@ -51,11 +51,14 @@ func (c *PerfectCodec) Start() error {
 		return ErrAlreadyStarted
 	}
 	frameInterval := time.Second / time.Duration(c.fps)
-	ticker := time.NewTicker(frameInterval)
-	defer ticker.Stop()
+	nextDeadline := time.Now().Add(frameInterval)
+	timer := time.NewTimer(time.Until(nextDeadline))
+	defer timer.Stop()
 	for {
 		select {
-		case <-ticker.C:
+		case <-timer.C:
+			nextDeadline = nextDeadline.Add(frameInterval)
+			timer.Reset(time.Until(nextDeadline))
 			c.writer.WriteFrame(Frame{
 				Content:  make([]byte, c.GetTargetBitrate()/(8*c.fps)),
 				Duration: frameInterval,

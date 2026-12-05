@@ -314,14 +314,16 @@ func (c *StatisticalCodec) Start() error {
 	if !first {
 		return ErrAlreadyStarted
 	}
-	timer := time.NewTimer(c.frameInterval())
+	nextDeadline := time.Now().Add(c.frameInterval())
+	timer := time.NewTimer(time.Until(nextDeadline))
 	defer timer.Stop()
 	var tauTimer <-chan time.Time
 	for {
 		select {
 		case <-timer.C:
 			nextFrame := c.nextFrame()
-			timer.Reset(nextFrame.Duration)
+			nextDeadline = nextDeadline.Add(nextFrame.Duration)
+			timer.Reset(time.Until(nextDeadline))
 			c.writer.WriteFrame(nextFrame)
 
 		case <-c.targetBitrateChan:

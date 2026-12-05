@@ -10,7 +10,12 @@ import (
 var ErrAlreadyStarted = errors.New("codec already started")
 
 type Frame struct {
-	Content  []byte
+	Content []byte
+
+	// Duration is the interval from this frame to the next one. Codecs
+	// schedule frames on an absolute timeline, so the next frame is emitted
+	// Duration after this frame was due. For StatisticalCodec it includes
+	// the frame interval noise.
 	Duration time.Duration
 }
 
