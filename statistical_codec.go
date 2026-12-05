@@ -1,6 +1,7 @@
 package syncodec
 
 import (
+	"errors"
 	"math"
 	"math/rand"
 	"sync"
@@ -30,6 +31,8 @@ const (
 
 	defaultRMin = 150_000     // 150 kbps
 	defaultRMax = 150_000_000 // 150 Mbps
+
+	defaultBurstThreshold = 0.1
 )
 
 type noiser interface {
@@ -91,10 +94,15 @@ type StatisticalCodec struct {
 	// deviations in normalized frame interval
 	scaleT float64
 
+	// relative rate change above which a rate update triggers a burst
+	burstThreshold float64
+
 	// internal types
 
 	targetBitrateLock       sync.Mutex
-	targetBitrateChan       chan int
+	targetBitrateChan       chan struct{}
+	pendingBitrateBps       int
+	hasPendingBitrate       bool
 	lastTargetBitrateUpdate time.Time
 
 	remainingBurstFrames int
@@ -135,6 +143,18 @@ func WithScaleT(scale float64) StatisticalCodecOption {
 	}
 }
 
+// WithBurstThreshold sets the relative rate change above which a rate update
+// enters the transient state.
+func WithBurstThreshold(threshold float64) StatisticalCodecOption {
+	return func(sc *StatisticalCodec) error {
+		if threshold < 0 {
+			return errors.New("burst threshold must not be negative")
+		}
+		sc.burstThreshold = threshold
+		return nil
+	}
+}
+
 func min(a, b int) int {
 	if a < b {
 		return a
@@ -163,8 +183,9 @@ func NewStatisticalEncoder(w FrameWriter, opts ...StatisticalCodecOption) (*Stat
 		writer:                  w,
 		scaleB:                  defaultScaleB,
 		scaleT:                  defaultScaleT,
+		burstThreshold:          defaultBurstThreshold,
 		targetBitrateLock:       sync.Mutex{},
-		targetBitrateChan:       make(chan int),
+		targetBitrateChan:       make(chan struct{}, 1),
 		lastTargetBitrateUpdate: time.Time{},
 		remainingBurstFrames:    0,
 		frameSizeNoiser:         nil,
@@ -186,7 +207,7 @@ func NewStatisticalEncoder(w FrameWriter, opts ...StatisticalCodecOption) (*Stat
 		rnd:   rand.New(rand.NewSource(time.Now().UnixNano())),
 		scale: sc.scaleT,
 	}
-	sc.SetTargetBitrate(sc.targetBitrateBps)
+	sc.targetBitrateBps = sc.clampBitrate(sc.targetBitrateBps)
 
 	return sc, nil
 }
@@ -199,15 +220,51 @@ func (c *StatisticalCodec) GetTargetBitrate() int {
 	return c.targetBitrateBps
 }
 
-// SetTargetBitrate sets the target bitrate to r bits per second. If r is
-// greater than c.rMax, bitrate will be set to c.rMax. If r is lower than
-// c.rMin, bitrate will be set to c.rMin.
+func (c *StatisticalCodec) clampBitrate(r int) int {
+	return max(c.rMin, min(r, c.rMax))
+}
+
+// SetTargetBitrate requests a target bitrate of r bits per second, clamped to
+// [c.rMin, c.rMax]. The encoder loop applies the latest request at most once
+// per tau.
 func (c *StatisticalCodec) SetTargetBitrate(r int) {
-	if r < c.targetBitrateBps {
-		c.targetBitrateBps = max(r, c.rMin)
-		return
+	c.targetBitrateLock.Lock()
+	c.pendingBitrateBps = c.clampBitrate(r)
+	c.hasPendingBitrate = true
+	c.targetBitrateLock.Unlock()
+
+	select {
+	case c.targetBitrateChan <- struct{}{}:
+	default:
 	}
-	c.targetBitrateBps = min(r, c.rMax)
+}
+
+// applyPendingBitrate applies the pending bitrate if tau has elapsed since the
+// last transition and otherwise returns the remaining wait time. Every applied
+// change counts as a transition for tau damping, but only a relative change
+// above c.burstThreshold enters the transient state.
+func (c *StatisticalCodec) applyPendingBitrate(now time.Time) time.Duration {
+	c.targetBitrateLock.Lock()
+	defer c.targetBitrateLock.Unlock()
+
+	if !c.hasPendingBitrate {
+		return 0
+	}
+	if wait := c.lastTargetBitrateUpdate.Add(c.tau).Sub(now); wait > 0 {
+		return wait
+	}
+	c.hasPendingBitrate = false
+	old := c.targetBitrateBps
+	rate := c.pendingBitrateBps
+	if rate == old {
+		return 0
+	}
+	c.targetBitrateBps = rate
+	c.lastTargetBitrateUpdate = now
+	if old <= 0 || math.Abs(float64(rate-old))/float64(old) > c.burstThreshold {
+		c.remainingBurstFrames = c.burstFrameCount
+	}
+	return 0
 }
 
 // NextFrame returns the next faked video frame
@@ -244,6 +301,7 @@ func (c *StatisticalCodec) nextFrame() Frame {
 // Run starts the StatisticalCodec
 func (c *StatisticalCodec) Start() {
 	timer := time.NewTimer(c.t0)
+	var tauTimer <-chan time.Time
 	for {
 		select {
 		case <-timer.C:
@@ -251,15 +309,19 @@ func (c *StatisticalCodec) Start() {
 			timer.Reset(nextFrame.Duration)
 			c.writer.WriteFrame(nextFrame)
 
-		case rate := <-c.targetBitrateChan:
-			if time.Since(c.lastTargetBitrateUpdate) < c.tau {
+		case <-c.targetBitrateChan:
+			if tauTimer != nil {
 				continue
 			}
-			c.targetBitrateLock.Lock()
-			c.targetBitrateBps = rate
-			c.targetBitrateLock.Unlock()
-			c.lastTargetBitrateUpdate = time.Now()
-			c.remainingBurstFrames = c.burstFrameCount
+			if wait := c.applyPendingBitrate(time.Now()); wait > 0 {
+				tauTimer = time.After(wait)
+			}
+
+		case <-tauTimer:
+			tauTimer = nil
+			if wait := c.applyPendingBitrate(time.Now()); wait > 0 {
+				tauTimer = time.After(wait)
+			}
 
 		case <-c.done:
 			return
