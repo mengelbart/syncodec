@@ -10,7 +10,7 @@ var _ Generator = (*PerfectGenerator)(nil)
 // PerfectGenerator is a clock-agnostic Generator of frames at a constant frame
 // rate whose sizes add up to exactly the target rate. The target rate is
 // clamped to [R_min, R_max] and takes effect immediately. A frame rate change
-// takes effect at the next frame.
+// takes effect at the next frame. A skipped frame drops its byte budget.
 //
 // It uses Config.TargetBitrate, FPS, RMin, RMax, Observer, Resolution and
 // ResolutionLadder and ignores the other fields. It stays in StateSteady.
@@ -30,6 +30,9 @@ type PerfectGenerator struct {
 
 	// sequence number of the next frame
 	seq uint64
+
+	// number of frames to skip
+	skipFrames int
 
 	obs Observer
 }
@@ -89,6 +92,11 @@ func (g *PerfectGenerator) FrameInterval() time.Duration {
 	return frameInterval(g.fps)
 }
 
+// SkipFrames skips the next n frames. It ignores a non-positive n.
+func (g *PerfectGenerator) SkipFrames(_ time.Duration, n int) {
+	g.skipFrames = addSkips(g.skipFrames, n)
+}
+
 func (g *PerfectGenerator) clampBitrate(r int) int {
 	return max(g.cfg.RMin, min(r, g.cfg.RMax))
 }
@@ -143,6 +151,13 @@ func (g *PerfectGenerator) frameSize() int {
 
 // Next returns the frame due at now.
 func (g *PerfectGenerator) Next(now time.Duration) Frame {
+	if g.skipFrames > 0 {
+		g.skipFrames--
+		f := skippedFrame(g.seq, now, g.targetBitrateBps, g.FrameInterval(), resolutionAt(&g.cfg, g.targetBitrateBps))
+		g.seq++
+		g.obs.OnFrame(f)
+		return f
+	}
 	f := Frame{
 		Seq:           g.seq,
 		Timestamp:     now,

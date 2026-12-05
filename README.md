@@ -16,7 +16,7 @@ Two models are implemented:
 
 - A `Generator` is a clock-agnostic model. The caller passes the current time as a `time.Duration` offset from an arbitrary origin to every call and schedules the next frame at the returned frame's `Timestamp` plus `Duration`.
   Use it directly in discrete event simulations. A `Generator` is not safe for concurrent use.
-- A `Driver` runs a `Generator` against the wall clock. `Run` blocks and writes every frame to a `FrameWriter` when it is due, until its context is done.
+- A `Driver` runs a `Generator` against the wall clock. `Run` blocks and writes every frame that is not skipped to a `FrameWriter` when it is due, until its context is done.
   Its methods are safe for concurrent use. Frame timestamps are relative to the driver's creation.
 
 `SetFrameRate` changes the frame rate from the next frame on, which changes the frame interval t0 = 1/FPS and the reference frame size B0 = R_v/8/FPS.
@@ -30,6 +30,11 @@ With `WithScaleBurstFrameSize(true)` a fixed K_B scales with the pixel count of 
 
 `SetRateRange` changes [R_min, R_max] at runtime, for example to model content dependent rate limits (RFC 8593 Section 4).
 It re-clamps the requested target rate and applies a re-clamped current target rate immediately, regardless of tau_v.
+
+`SkipFrames(n)` skips the next n frames, as in instant frame skipping of RFC 8593 Section 4.
+`Next` returns a skipped frame with `Skipped` set and `Size` 0. It consumes a sequence number and advances time by one frame interval, and a `Driver` does not write it.
+The byte budget of a skipped frame is dropped, so skipping lowers the output rate.
+A pending key frame request or transient period waits for the next frame that is not skipped.
 
 ### Discrete event simulation
 

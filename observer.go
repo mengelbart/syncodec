@@ -38,8 +38,8 @@ func (s State) String() string {
 //
 // Embed NopObserver to implement only some of the methods.
 type Observer interface {
-	// OnFrame is called for every frame returned by Next, before Next
-	// returns.
+	// OnFrame is called for every frame returned by Next, including
+	// skipped frames, before Next returns.
 	OnFrame(f Frame)
 
 	// OnRateApplied is called when the target bitrate R_v changes from

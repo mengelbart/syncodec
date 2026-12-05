@@ -22,6 +22,10 @@ var _ Generator = (*StatisticalGenerator)(nil)
 //
 // A frame rate change takes effect at the next frame, independent of tau_v,
 // and does not enter the transient state.
+//
+// A skipped frame drops its byte budget. A pending key frame request, a
+// transient period and its K_B frame wait for the next frame that is not
+// skipped.
 type StatisticalGenerator struct {
 	cfg Config
 
@@ -46,6 +50,9 @@ type StatisticalGenerator struct {
 
 	keyFrameRequested    bool
 	remainingBurstFrames int
+
+	// number of frames to skip
+	skipFrames int
 
 	// sequence number of the next frame
 	seq uint64
@@ -129,6 +136,12 @@ func (g *StatisticalGenerator) SetFrameRate(_ time.Duration, fps float64) {
 	if validFPS(fps) {
 		g.fps = fps
 	}
+}
+
+// SkipFrames skips the next n frames. Skipped frames have Size 0 and a
+// Duration with frame interval noise. It ignores a non-positive n.
+func (g *StatisticalGenerator) SkipFrames(_ time.Duration, n int) {
+	g.skipFrames = addSkips(g.skipFrames, n)
 }
 
 func (g *StatisticalGenerator) clampBitrate(r int) int {
@@ -238,6 +251,13 @@ func (g *StatisticalGenerator) noisedInterval() time.Duration {
 // that takes effect at or before now.
 func (g *StatisticalGenerator) Next(now time.Duration) Frame {
 	g.applyPendingBitrate(now)
+	if g.skipFrames > 0 {
+		g.skipFrames--
+		f := skippedFrame(g.seq, now, g.targetBitrateBps, g.noisedInterval(), g.resolution)
+		g.seq++
+		g.obs.OnFrame(f)
+		return f
+	}
 	if g.keyFrameRequested {
 		g.keyFrameRequested = false
 		g.startBurst(now)

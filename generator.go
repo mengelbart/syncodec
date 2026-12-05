@@ -23,6 +23,10 @@ type Generator interface {
 	// SetFrameRate requests a frame rate of fps frames per second at now.
 	SetFrameRate(now time.Duration, fps float64)
 
+	// SkipFrames requests that the next n frames returned by Next are
+	// skipped. Requests add up.
+	SkipFrames(now time.Duration, n int)
+
 	// TargetBitrate returns the target bitrate in bit per second that
 	// applies at now.
 	TargetBitrate(now time.Duration) int

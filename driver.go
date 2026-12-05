@@ -85,6 +85,13 @@ func (d *Driver) SetFrameRate(fps float64) {
 	d.gen.SetFrameRate(d.now(), fps)
 }
 
+// SkipFrames requests that the next n frames are skipped.
+func (d *Driver) SkipFrames(n int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.gen.SkipFrames(d.now(), n)
+}
+
 func (d *Driver) next(now time.Duration) Frame {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -113,7 +120,9 @@ func (d *Driver) Run(ctx context.Context) error {
 			f := d.next(deadline)
 			deadline += f.Duration
 			timer.Reset(deadline - d.now())
-			d.writer.WriteFrame(f)
+			if !f.Skipped {
+				d.writer.WriteFrame(f)
+			}
 		case <-ctx.Done():
 			return nil
 		}

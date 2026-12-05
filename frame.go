@@ -13,6 +13,7 @@ var ErrAlreadyStarted = errors.New("driver already started")
 // consumers allocate or reuse payload buffers as needed.
 type Frame struct {
 	// Seq is the frame sequence number, starting at 0 for the first frame.
+	// Skipped frames consume a sequence number.
 	Seq uint64
 
 	// Timestamp is the frame's scheduled deadline on the generator's
@@ -39,16 +40,26 @@ type Frame struct {
 
 	// Resolution is the frame resolution XY.
 	Resolution Resolution
+
+	// Skipped reports whether the encoder skipped the frame. A skipped frame
+	// has Size 0, is not a key frame and only advances time. A Driver does
+	// not write skipped frames.
+	Skipped bool
 }
 
 // String returns a human-readable description of the frame.
 func (f Frame) String() string {
-	return fmt.Sprintf("frame seq=%d ts=%v size=%d key=%t target=%dbps duration=%v res=%v",
+	s := fmt.Sprintf("frame seq=%d ts=%v size=%d key=%t target=%dbps duration=%v res=%v",
 		f.Seq, f.Timestamp, f.Size, f.KeyFrame, f.TargetBitrate, f.Duration, f.Resolution)
+	if f.Skipped {
+		s += " skipped"
+	}
+	return s
 }
 
 // FrameWriter receives the frames emitted by a Driver.
 type FrameWriter interface {
 	// WriteFrame is called once per emitted frame, in sequence order.
+	// Skipped frames are not emitted.
 	WriteFrame(Frame)
 }
