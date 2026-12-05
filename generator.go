@@ -35,6 +35,11 @@ type Generator interface {
 	// in bit per second.
 	RateRange() (min, max int)
 
+	// SetRateRange sets the range [min, max] of supported target bitrates
+	// in bit per second at now and re-clamps the current and requested
+	// target bitrates. It ignores ranges with min <= 0 or min > max.
+	SetRateRange(now time.Duration, min, max int)
+
 	// FrameInterval returns the nominal frame interval 1/FPS.
 	FrameInterval() time.Duration
 }

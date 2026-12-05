@@ -54,6 +54,11 @@ type Observer interface {
 	// period causes no event. A model starts in StateSteady without an
 	// event.
 	OnStateChange(at time.Duration, s State)
+
+	// OnRateRangeChanged is called when SetRateRange changes the rate range
+	// to [min, max] bit per second at time at, before any resulting
+	// OnRateApplied.
+	OnRateRangeChanged(at time.Duration, min, max int)
 }
 
 // NopObserver implements Observer with methods that do nothing.
@@ -67,6 +72,9 @@ func (NopObserver) OnRateApplied(time.Duration, int, int) {}
 
 // OnStateChange does nothing.
 func (NopObserver) OnStateChange(time.Duration, State) {}
+
+// OnRateRangeChanged does nothing.
+func (NopObserver) OnRateRangeChanged(time.Duration, int, int) {}
 
 // observerOrNop returns o, or a NopObserver if o is nil.
 func observerOrNop(o Observer) Observer {

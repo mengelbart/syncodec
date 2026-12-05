@@ -55,6 +55,15 @@ func (d *Driver) RateRange() (min, max int) {
 	return d.gen.RateRange()
 }
 
+// SetRateRange sets the range [min, max] of supported target bitrates in bit
+// per second and re-clamps the current and requested target bitrates. It
+// ignores ranges with min <= 0 or min > max.
+func (d *Driver) SetRateRange(min, max int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.gen.SetRateRange(d.now(), min, max)
+}
+
 // SetTargetBitrate requests a target bitrate of r bit per second.
 func (d *Driver) SetTargetBitrate(r int) {
 	d.mu.Lock()

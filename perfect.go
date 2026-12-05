@@ -87,6 +87,18 @@ func (g *PerfectGenerator) SetTargetBitrate(now time.Duration, r int) {
 	}
 }
 
+// SetRateRange sets [R_min, R_max] to [min, max] bit per second and
+// re-clamps the target bitrate. It ignores ranges with min <= 0 or
+// min > max.
+func (g *PerfectGenerator) SetRateRange(now time.Duration, min, max int) {
+	if min <= 0 || min > max || (min == g.cfg.RMin && max == g.cfg.RMax) {
+		return
+	}
+	g.cfg.RMin, g.cfg.RMax = min, max
+	g.obs.OnRateRangeChanged(now, min, max)
+	g.SetTargetBitrate(now, g.targetBitrateBps)
+}
+
 // frameSize returns the size in bytes of the next frame at rate bits per
 // second and carries the fractional remainder to the following frame.
 func (g *PerfectGenerator) frameSize(rate int) int {

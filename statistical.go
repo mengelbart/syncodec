@@ -128,6 +128,21 @@ func (g *StatisticalGenerator) SetTargetBitrate(now time.Duration, r int) {
 	g.applyPendingBitrate(now)
 }
 
+// SetRateRange sets [R_min, R_max] to [min, max] bit per second at now. It
+// re-clamps the requested target bitrate, and applies the re-clamped current
+// target bitrate immediately, regardless of tau_v. It ignores ranges with
+// min <= 0 or min > max.
+func (g *StatisticalGenerator) SetRateRange(now time.Duration, min, max int) {
+	if min <= 0 || min > max || (min == g.cfg.RMin && max == g.cfg.RMax) {
+		return
+	}
+	g.applyPendingBitrate(now)
+	g.cfg.RMin, g.cfg.RMax = min, max
+	g.obs.OnRateRangeChanged(now, min, max)
+	g.pendingBitrateBps = g.clampBitrate(g.pendingBitrateBps)
+	g.applyBitrate(now, g.clampBitrate(g.targetBitrateBps))
+}
+
 // pendingApplyTime returns the time at which the pending request takes
 // effect, the later of the request time and tau_v after the last transition.
 func (g *StatisticalGenerator) pendingApplyTime() (time.Duration, bool) {
@@ -144,17 +159,21 @@ func (g *StatisticalGenerator) pendingApplyTime() (time.Duration, bool) {
 }
 
 // applyPendingBitrate applies the pending bitrate if it takes effect at or
-// before now. Every applied change counts as a transition for tau_v damping,
-// but only a relative change above the burst threshold enters the transient
-// state.
+// before now.
 func (g *StatisticalGenerator) applyPendingBitrate(now time.Duration) {
 	at, ok := g.pendingApplyTime()
 	if !ok || at > now {
 		return
 	}
 	g.hasPendingBitrate = false
+	g.applyBitrate(at, g.pendingBitrateBps)
+}
+
+// applyBitrate sets the target bitrate to rate at time at. A change counts as
+// a transition for tau_v damping and enters the transient state if it exceeds
+// the burst threshold.
+func (g *StatisticalGenerator) applyBitrate(at time.Duration, rate int) {
 	old := g.targetBitrateBps
-	rate := g.pendingBitrateBps
 	if rate == old {
 		return
 	}

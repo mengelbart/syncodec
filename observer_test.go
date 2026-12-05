@@ -29,6 +29,10 @@ func (r *recorder) OnStateChange(at time.Duration, s State) {
 	r.events = append(r.events, event{at, "state " + s.String()})
 }
 
+func (r *recorder) OnRateRangeChanged(at time.Duration, min, max int) {
+	r.events = append(r.events, event{at, fmt.Sprintf("range [%d, %d]", min, max)})
+}
+
 func checkEvents(t *testing.T, got, want []event) {
 	t.Helper()
 	if !slices.Equal(got, want) {

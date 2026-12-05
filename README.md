@@ -21,6 +21,9 @@ Two models are implemented:
 
 `SetFrameRate` is part of both APIs but not supported by the models yet.
 
+`SetRateRange` changes [R_min, R_max] at runtime, for example to model content dependent rate limits (RFC 8593 Section 4).
+It re-clamps the requested target rate and applies a re-clamped current target rate immediately, regardless of tau_v.
+
 ### Discrete event simulation
 
 ```go
@@ -71,7 +74,7 @@ func main() {
 
 ### Observing model internals
 
-An `Observer` set with `WithObserver` or `Config.Observer` receives every frame (`OnFrame`), every applied target rate change with the time it takes effect (`OnRateApplied`), and every switch between `StateSteady` and `StateTransient` (`OnStateChange`).
+An `Observer` set with `WithObserver` or `Config.Observer` receives every frame (`OnFrame`), every applied target rate change with the time it takes effect (`OnRateApplied`), and every switch between `StateSteady` and `StateTransient` (`OnStateChange`), and every rate range change by `SetRateRange` (`OnRateRangeChanged`).
 Callbacks run synchronously inside the `Generator` call that caused the event, in order and with non-decreasing times.
 With a `Driver` they run under the driver's lock and must not call the driver.
 Embed `NopObserver` to implement only some of the methods.
@@ -94,7 +97,7 @@ g, err := syncodec.NewStatisticalGeneratorFromConfig(cfg)
 | --- | --- | --- | --- | --- | --- |
 | R_v | Initial target rate | `TargetBitrate` | `WithInitialTargetBitrate` | 1 Mbps | statistical, perfect |
 | FPS | Frame rate | `FPS` | `WithFramesPerSecond` | 30 | statistical, perfect |
-| R_min, R_max | Rate range | `RMin`, `RMax` | `WithRateRange` | 150 kbps, 1.5 Mbps | statistical, perfect |
+| R_min, R_max | Initial rate range, changed at runtime by `SetRateRange` | `RMin`, `RMax` | `WithRateRange` | 150 kbps, 1.5 Mbps | statistical, perfect |
 | tau_v | Encoder reaction latency | `ReactionLatency` | `WithReactionLatency` | 200 ms | statistical |
 | K_d | Transient burst duration in frames | `BurstFrames` | `WithBurstFrames` | 8 | statistical |
 | K_B | Size of the first transient frame, fixed | `BurstFrameSize` | `WithBurstFrameSize` | 13.5 KB | statistical |
