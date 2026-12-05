@@ -37,6 +37,7 @@ type Frame struct {
 	Duration time.Duration
 }
 
+// String returns a human-readable description of the frame.
 func (f Frame) String() string {
 	return fmt.Sprintf("frame seq=%d ts=%s size=%d key=%t target=%dbps duration=%v",
 		f.Seq, f.Timestamp.Format(time.RFC3339Nano), f.Size, f.KeyFrame, f.TargetBitrate, f.Duration)
@@ -75,5 +76,6 @@ type Codec interface {
 
 // FrameWriter receives the frames emitted by a Codec.
 type FrameWriter interface {
+	// WriteFrame is called once per emitted frame, in sequence order.
 	WriteFrame(Frame)
 }
