@@ -104,6 +104,9 @@ type StatisticalCodec struct {
 
 	remainingBurstFrames int
 
+	// sequence number of the next frame
+	seq uint64
+
 	frameSizeNoiser     noiser
 	frameDurationNoiser noiser
 
@@ -273,30 +276,30 @@ func (c *StatisticalCodec) frameInterval() time.Duration {
 	return time.Second / time.Duration(c.fps)
 }
 
-// NextFrame returns the next faked video frame
+// nextFrame returns the next synthetic video frame. The caller sets
+// Timestamp.
 func (c *StatisticalCodec) nextFrame() Frame {
 	duration := c.frameInterval()
+	f := Frame{
+		Seq:           c.seq,
+		TargetBitrate: c.targetBitrateBps,
+	}
+	c.seq++
 
 	if c.remainingBurstFrames > 0 {
-		size := c.transientFrameSize()
+		f.Size = c.transientFrameSize()
+		f.KeyFrame = c.remainingBurstFrames == c.burstFrameCount
 		c.remainingBurstFrames--
 		// Transient frames get interval noise but no size noise.
-		noisedDuration := math.Max(0, float64(duration)*(1-c.frameDurationNoiser.noise()))
-		return Frame{
-			Content:  make([]byte, size),
-			Duration: time.Duration(noisedDuration),
-		}
+		f.Duration = time.Duration(math.Max(0, float64(duration)*(1-c.frameDurationNoiser.noise())))
+		return f
 	}
 
 	bytesPerFrame := c.targetBitrateBps / (8.0 * c.fps)
 
-	noisedBytesPerFrame := math.Max(1, float64(bytesPerFrame)*(1-c.frameSizeNoiser.noise()))
-	noisedDuration := math.Max(0, float64(duration)*(1-c.frameDurationNoiser.noise()))
-
-	return Frame{
-		Content:  make([]byte, int(noisedBytesPerFrame)),
-		Duration: time.Duration(noisedDuration),
-	}
+	f.Size = int(math.Max(1, float64(bytesPerFrame)*(1-c.frameSizeNoiser.noise())))
+	f.Duration = time.Duration(math.Max(0, float64(duration)*(1-c.frameDurationNoiser.noise())))
+	return f
 }
 
 // transientFrameSize returns the size in bytes of the current transient frame:
@@ -326,6 +329,7 @@ func (c *StatisticalCodec) Start() error {
 		select {
 		case <-timer.C:
 			nextFrame := c.nextFrame()
+			nextFrame.Timestamp = nextDeadline
 			nextDeadline = nextDeadline.Add(nextFrame.Duration)
 			timer.Reset(time.Until(nextDeadline))
 			c.writer.WriteFrame(nextFrame)

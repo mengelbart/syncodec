@@ -54,15 +54,22 @@ func (c *PerfectCodec) Start() error {
 	nextDeadline := time.Now().Add(frameInterval)
 	timer := time.NewTimer(time.Until(nextDeadline))
 	defer timer.Stop()
+	var seq uint64
 	for {
 		select {
 		case <-timer.C:
+			rate := c.GetTargetBitrate()
+			f := Frame{
+				Seq:           seq,
+				Timestamp:     nextDeadline,
+				Size:          rate / (8 * c.fps),
+				TargetBitrate: rate,
+				Duration:      frameInterval,
+			}
+			seq++
 			nextDeadline = nextDeadline.Add(frameInterval)
 			timer.Reset(time.Until(nextDeadline))
-			c.writer.WriteFrame(Frame{
-				Content:  make([]byte, c.GetTargetBitrate()/(8*c.fps)),
-				Duration: frameInterval,
-			})
+			c.writer.WriteFrame(f)
 		case <-c.done:
 			return nil
 		}

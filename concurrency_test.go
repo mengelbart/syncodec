@@ -8,7 +8,7 @@ import (
 
 type sizeWriter struct{}
 
-func (sizeWriter) WriteFrame(f Frame) { _ = len(f.Content) }
+func (sizeWriter) WriteFrame(f Frame) { _ = f.Size }
 
 func testConcurrentBitrateUpdates(t *testing.T, c Codec) {
 	t.Helper()

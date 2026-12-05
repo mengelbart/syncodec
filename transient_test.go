@@ -47,12 +47,12 @@ func TestTransientFrameSequence(t *testing.T) {
 			total := 0
 			for i := 0; i < tc.burstCount; i++ {
 				f := c.nextFrame()
-				total += len(f.Content)
-				if i == 0 && len(f.Content) != tc.burstSize {
-					t.Errorf("frame 0: got %d bytes, want K_B=%d", len(f.Content), tc.burstSize)
+				total += f.Size
+				if i == 0 && f.Size != tc.burstSize {
+					t.Errorf("frame 0: got %d bytes, want K_B=%d", f.Size, tc.burstSize)
 				}
-				if i > 0 && len(f.Content) != wantRest {
-					t.Errorf("frame %d: got %d bytes, want %d", i, len(f.Content), wantRest)
+				if i > 0 && f.Size != wantRest {
+					t.Errorf("frame %d: got %d bytes, want %d", i, f.Size, wantRest)
 				}
 			}
 			if c.remainingBurstFrames != 0 {
@@ -66,8 +66,8 @@ func TestTransientFrameSequence(t *testing.T) {
 			steady := tc.rate / (8 * c.fps)
 			for i := 0; i < 5; i++ {
 				f := c.nextFrame()
-				if len(f.Content) != steady {
-					t.Errorf("steady frame %d: got %d bytes, want %d", i, len(f.Content), steady)
+				if f.Size != steady {
+					t.Errorf("steady frame %d: got %d bytes, want %d", i, f.Size, steady)
 				}
 			}
 		})
@@ -78,15 +78,15 @@ func TestTransientSingleFrameBurst(t *testing.T) {
 	c := newDeterministicCodec(t, 1_000_000, 1, 13_500)
 	c.remainingBurstFrames = c.burstFrameCount
 
-	if f := c.nextFrame(); len(f.Content) != 13_500 {
-		t.Fatalf("got %d bytes, want K_B=13500", len(f.Content))
+	if f := c.nextFrame(); f.Size != 13_500 {
+		t.Fatalf("got %d bytes, want K_B=13500", f.Size)
 	}
 	if c.remainingBurstFrames != 0 {
 		t.Fatalf("remainingBurstFrames = %d, want 0", c.remainingBurstFrames)
 	}
 	steady := 1_000_000 / (8 * c.fps)
-	if f := c.nextFrame(); len(f.Content) != steady {
-		t.Fatalf("got %d bytes, want steady %d", len(f.Content), steady)
+	if f := c.nextFrame(); f.Size != steady {
+		t.Fatalf("got %d bytes, want steady %d", f.Size, steady)
 	}
 }
 
@@ -97,8 +97,8 @@ func TestTransientFrameSizeFloor(t *testing.T) {
 
 	c.nextFrame()
 	for i := 1; i < 8; i++ {
-		if f := c.nextFrame(); len(f.Content) != 1 {
-			t.Errorf("frame %d: got %d bytes, want 1", i, len(f.Content))
+		if f := c.nextFrame(); f.Size != 1 {
+			t.Errorf("frame %d: got %d bytes, want 1", i, f.Size)
 		}
 	}
 }
