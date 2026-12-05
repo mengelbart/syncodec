@@ -2,31 +2,8 @@ package syncodec
 
 import (
 	"math"
-	"math/rand/v2"
 	"time"
 )
-
-type noiser interface {
-	noise() float64
-}
-
-type laplaceNoise struct {
-	rnd   *rand.Rand
-	scale float64
-}
-
-// newLaplaceNoise returns Laplacian noise drawn from a PCG source seeded with
-// seed and stream.
-func newLaplaceNoise(seed int64, stream uint64, scale float64) *laplaceNoise {
-	return &laplaceNoise{
-		rnd:   rand.New(rand.NewPCG(uint64(seed), stream)),
-		scale: scale,
-	}
-}
-
-func (l *laplaceNoise) noise() float64 {
-	return l.scale * (l.rnd.ExpFloat64() - l.rnd.ExpFloat64())
-}
 
 var _ Generator = (*StatisticalGenerator)(nil)
 
@@ -63,8 +40,8 @@ type StatisticalGenerator struct {
 	// sequence number of the next frame
 	seq uint64
 
-	frameSizeNoiser     noiser
-	frameDurationNoiser noiser
+	frameSizeNoiser     *noiseSource
+	frameDurationNoiser *noiseSource
 
 	obs Observer
 }
@@ -88,8 +65,8 @@ func NewStatisticalGeneratorFromConfig(cfg Config) (*StatisticalGenerator, error
 	}
 	g := &StatisticalGenerator{
 		cfg:                 cfg,
-		frameSizeNoiser:     newLaplaceNoise(cfg.Seed, 0, cfg.ScaleB),
-		frameDurationNoiser: newLaplaceNoise(cfg.Seed, 1, cfg.ScaleT),
+		frameSizeNoiser:     newNoiseSource(cfg.Seed, 0, cfg.frameSizeNoise()),
+		frameDurationNoiser: newNoiseSource(cfg.Seed, 1, cfg.frameIntervalNoise()),
 		obs:                 observerOrNop(cfg.Observer),
 	}
 	g.targetBitrateBps = g.clampBitrate(cfg.TargetBitrate)

@@ -46,31 +46,6 @@ func newDeterministicGenerator(t *testing.T, rate, burstCount, burstSize int, op
 	return newTestGenerator(t, opts...)
 }
 
-func TestLaplaceNoiseDistribution(t *testing.T) {
-	const (
-		n     = 1_000_000
-		scale = 0.15
-	)
-	l := newLaplaceNoise(1, 0, scale)
-	var sum, sumAbs float64
-	for i := 0; i < n; i++ {
-		x := l.noise()
-		if math.IsInf(x, 0) || math.IsNaN(x) {
-			t.Fatalf("sample %d is %v", i, x)
-		}
-		sum += x
-		sumAbs += math.Abs(x)
-	}
-	mean := sum / n
-	mad := sumAbs / n
-	if math.Abs(mean) > 0.01*scale {
-		t.Errorf("mean = %v, want ~0", mean)
-	}
-	if math.Abs(mad-scale) > 0.01*scale {
-		t.Errorf("mean absolute deviation = %v, want ~%v", mad, scale)
-	}
-}
-
 // frameSequence returns n frames of a generator scheduled on its own
 // timeline, with a rate change and a key frame request in between.
 func frameSequence(t *testing.T, n int, opts ...Option) []Frame {

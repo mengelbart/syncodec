@@ -65,12 +65,12 @@ type Config struct {
 
 	// ScaleT is SCALE_t, the scale of the zero-mean Laplacian distribution
 	// of normalized frame interval deviations. Zero disables frame interval
-	// noise. Default: 0.15.
+	// noise. Ignored if FrameIntervalNoise is set. Default: 0.15.
 	ScaleT float64
 
 	// ScaleB is SCALE_B, the scale of the zero-mean Laplacian distribution
 	// of normalized frame size deviations. Zero disables frame size noise.
-	// Default: 0.15.
+	// Ignored if FrameSizeNoise is set. Default: 0.15.
 	ScaleB float64
 
 	// RMin is the minimum target rate R_min. Default: 150 kbps.
@@ -97,6 +97,16 @@ type Config struct {
 	// Observer receives model events. It is not an RFC 8593 parameter and
 	// Validate ignores it. Default: nil, no events.
 	Observer Observer
+
+	// FrameSizeNoise is the distribution of normalized frame size
+	// deviations. It replaces the Laplacian with scale ScaleB if not nil.
+	// Default: nil.
+	FrameSizeNoise Distribution
+
+	// FrameIntervalNoise is the distribution of normalized frame interval
+	// deviations. It replaces the Laplacian with scale ScaleT if not nil.
+	// Default: nil.
+	FrameIntervalNoise Distribution
 }
 
 // DefaultConfig returns the RFC 8593 example parameters with a seed from the
@@ -124,6 +134,24 @@ func validScale(name string, scale float64) error {
 		return fmt.Errorf("%s must be a finite non-negative number, got %v", name, scale)
 	}
 	return nil
+}
+
+// frameSizeNoise returns FrameSizeNoise, or a Laplacian with scale ScaleB if
+// it is nil.
+func (c Config) frameSizeNoise() Distribution {
+	if c.FrameSizeNoise != nil {
+		return c.FrameSizeNoise
+	}
+	return Laplacian{Scale: c.ScaleB}
+}
+
+// frameIntervalNoise returns FrameIntervalNoise, or a Laplacian with scale
+// ScaleT if it is nil.
+func (c Config) frameIntervalNoise() Distribution {
+	if c.FrameIntervalNoise != nil {
+		return c.FrameIntervalNoise
+	}
+	return Laplacian{Scale: c.ScaleT}
 }
 
 // Validate returns an error describing every invalid parameter, or nil.
@@ -169,6 +197,12 @@ func (c Config) Validate() error {
 	}
 	if f == 0 && (c.BurstFrameSize < c.FrameSizeMin || c.BurstFrameSize > c.FrameSizeMax) {
 		add(fmt.Errorf("burst frame size %d outside frame size bounds [%d, %d]", c.BurstFrameSize, c.FrameSizeMin, c.FrameSizeMax))
+	}
+	if c.FrameSizeNoise != nil {
+		add(validDistribution("frame size noise", c.FrameSizeNoise))
+	}
+	if c.FrameIntervalNoise != nil {
+		add(validDistribution("frame interval noise", c.FrameIntervalNoise))
 	}
 	return errors.Join(errs...)
 }
@@ -253,4 +287,14 @@ func WithObserver(o Observer) Option {
 // WithSeed sets Config.Seed.
 func WithSeed(seed int64) Option {
 	return func(c *Config) { c.Seed = seed }
+}
+
+// WithFrameSizeNoise sets Config.FrameSizeNoise.
+func WithFrameSizeNoise(d Distribution) Option {
+	return func(c *Config) { c.FrameSizeNoise = d }
+}
+
+// WithFrameIntervalNoise sets Config.FrameIntervalNoise.
+func WithFrameIntervalNoise(d Distribution) Option {
+	return func(c *Config) { c.FrameIntervalNoise = d }
 }

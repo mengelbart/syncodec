@@ -6,7 +6,7 @@ It emits frame sizes and timings, no media payload.
 Two models are implemented:
 
 - **Statistical model** (`StatisticalGenerator`): the statistical codec model of [RFC 8593 Section 5](https://www.rfc-editor.org/rfc/rfc8593.html#section-5).
-  Frame sizes and frame intervals deviate from their reference values by zero-mean Laplacian noise.
+  Frame sizes and frame intervals deviate from their reference values by noise, zero-mean Laplacian by default.
   Rate changes take effect after the encoder reaction latency tau_v, and a large rate change or a key frame request starts a transient period of K_d frames that begins with a K_B sized frame.
   Target rates are clamped to [R_min, R_max] and frame sizes to [fs_min, fs_max].
 - **Perfect model** (`PerfectGenerator`): frames at a constant frame rate whose sizes add up to exactly the target rate.
@@ -105,5 +105,33 @@ g, err := syncodec.NewStatisticalGeneratorFromConfig(cfg)
 | | Relative rate change that starts a transient period | `BurstThreshold` | `WithBurstThreshold` | 0.1 | statistical |
 | | Seed of the noise sources | `Seed` | `WithSeed` | current time | statistical |
 | | Receiver of model events | `Observer` | `WithObserver` | nil | statistical, perfect |
+| | Distribution of the frame size noise, overrides SCALE_B | `FrameSizeNoise` | `WithFrameSizeNoise` | nil, Laplacian with SCALE_B | statistical |
+| | Distribution of the frame interval noise, overrides SCALE_t | `FrameIntervalNoise` | `WithFrameIntervalNoise` | nil, Laplacian with SCALE_t | statistical |
 
 Rates are in bit per second and sizes in bytes.
+
+### Noise distributions
+
+A noise sample x scales the reference frame size B0 or the reference frame interval t0 by 1-x.
+By default both noise sources are zero-mean Laplacian with scale `ScaleB` and `ScaleT`.
+Set `FrameSizeNoise` or `FrameIntervalNoise` to any `Distribution` to replace them:
+
+- `Laplacian{Scale: s}`: zero-mean Laplacian, the RFC 8593 model.
+- `Gaussian{StdDev: s}`: zero-mean normal distribution.
+- `Empirical`: draws uniformly from measured samples, for example normalized deviations from real encoder logs as suggested by [RFC 8593 Section 5.3](https://www.rfc-editor.org/rfc/rfc8593.html#section-5.3).
+  Create it with `NewEmpirical(samples)` or `LoadEmpirical(r)`, which reads values separated by newlines, commas or whitespace and skips empty lines and lines starting with `#`.
+
+A `Distribution` draws all randomness from the `*rand.Rand` passed to `Sample`.
+Each noise source has its own PCG source seeded from `Seed`, so equal configs produce equal frame sequences with any distribution.
+
+```go
+e, err := syncodec.LoadEmpirical(file)
+if err != nil {
+	log.Fatal(err)
+}
+g, err := syncodec.NewStatisticalGenerator(
+	syncodec.WithFrameSizeNoise(e),
+	syncodec.WithFrameIntervalNoise(syncodec.Gaussian{StdDev: 0.05}),
+	syncodec.WithSeed(1),
+)
+```
