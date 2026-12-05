@@ -19,8 +19,14 @@ var _ Generator = (*StatisticalGenerator)(nil)
 // previous rate transition if that is later. A relative rate change above the
 // burst threshold enters the transient state, and so does a rate change that
 // switches the frame resolution of Config.ResolutionLadder.
+//
+// A frame rate change takes effect at the next frame, independent of tau_v,
+// and does not enter the transient state.
 type StatisticalGenerator struct {
 	cfg Config
+
+	// current frame rate in frames per second
+	fps float64
 
 	// applied target bitrate R_v
 	targetBitrateBps int
@@ -69,6 +75,7 @@ func NewStatisticalGeneratorFromConfig(cfg Config) (*StatisticalGenerator, error
 	}
 	g := &StatisticalGenerator{
 		cfg:                 cfg,
+		fps:                 cfg.FPS,
 		frameSizeNoiser:     newNoiseSource(cfg.Seed, 0, cfg.frameSizeNoise()),
 		frameDurationNoiser: newNoiseSource(cfg.Seed, 1, cfg.frameIntervalNoise()),
 		obs:                 observerOrNop(cfg.Observer),
@@ -100,9 +107,10 @@ func (g *StatisticalGenerator) RateRange() (min, max int) {
 	return g.cfg.RMin, g.cfg.RMax
 }
 
-// FrameInterval returns the reference frame interval t0 = 1/FPS.
+// FrameInterval returns the reference frame interval t0 = 1/FPS at the
+// current frame rate.
 func (g *StatisticalGenerator) FrameInterval() time.Duration {
-	return time.Second / time.Duration(g.cfg.FPS)
+	return frameInterval(g.fps)
 }
 
 // RequestKeyFrame makes the next frame start a transient period with a K_B
@@ -112,8 +120,16 @@ func (g *StatisticalGenerator) RequestKeyFrame(time.Duration) {
 	g.keyFrameRequested = true
 }
 
-// SetFrameRate is not supported yet and ignores the request.
-func (g *StatisticalGenerator) SetFrameRate(time.Duration, float64) {}
+// SetFrameRate sets the frame rate to fps frames per second, which changes t0
+// and B0 from the next frame on. It is not subject to tau_v, does not count as
+// a rate transition and does not enter the transient state. A transient period
+// in progress continues with the new B0. It ignores an fps that is not in
+// (0, 1e9].
+func (g *StatisticalGenerator) SetFrameRate(_ time.Duration, fps float64) {
+	if validFPS(fps) {
+		g.fps = fps
+	}
+}
 
 func (g *StatisticalGenerator) clampBitrate(r int) int {
 	return max(g.cfg.RMin, min(r, g.cfg.RMax))
@@ -204,7 +220,7 @@ func (g *StatisticalGenerator) startBurst(at time.Duration) {
 
 // referenceFrameSize returns the reference frame size B0 = R_v/8/fps in bytes.
 func (g *StatisticalGenerator) referenceFrameSize() float64 {
-	return float64(g.targetBitrateBps) / 8.0 / float64(g.cfg.FPS)
+	return float64(g.targetBitrateBps) / 8.0 / g.fps
 }
 
 // clampFrameSize rounds size to bytes and clamps it to [fs_min, fs_max].

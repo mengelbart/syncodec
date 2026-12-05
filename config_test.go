@@ -40,6 +40,9 @@ func TestConfigValidate(t *testing.T) {
 	}{
 		{"zero initial rate", func(c *Config) { c.TargetBitrate = 0 }},
 		{"zero fps", func(c *Config) { c.FPS = 0 }},
+		{"NaN fps", func(c *Config) { c.FPS = math.NaN() }},
+		{"infinite fps", func(c *Config) { c.FPS = math.Inf(1) }},
+		{"fps above 1e9", func(c *Config) { c.FPS = 2e9 }},
 		{"negative reaction latency", func(c *Config) { c.ReactionLatency = -1 }},
 		{"zero burst frames", func(c *Config) { c.BurstFrames = 0 }},
 		{"negative burst frame size factor", func(c *Config) { c.BurstFrameSizeFactor = -1 }},

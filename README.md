@@ -19,7 +19,9 @@ Two models are implemented:
 - A `Driver` runs a `Generator` against the wall clock. `Run` blocks and writes every frame to a `FrameWriter` when it is due, until its context is done.
   Its methods are safe for concurrent use. Frame timestamps are relative to the driver's creation.
 
-`SetFrameRate` is part of both APIs but not supported by the models yet.
+`SetFrameRate` changes the frame rate from the next frame on, which changes the frame interval t0 = 1/FPS and the reference frame size B0 = R_v/8/FPS.
+Frame rates may be fractional, such as 29.97.
+RFC 8593 leaves frame rate changes as future work. Here a frame rate change takes effect immediately, is not subject to tau_v and does not start a transient period.
 
 Every `Frame` carries its resolution XY. By default it is fixed at `Config.Resolution` (720p).
 A `ResolutionLadder` set with `WithResolutionLadder` maps the target rate to a resolution, for example `DefaultLadder()` (180p below 250 kbps, 360p, 540p, 720p from 1 Mbps and 1080p from 2.5 Mbps) or a custom `NewLadder`.
@@ -101,7 +103,7 @@ g, err := syncodec.NewStatisticalGeneratorFromConfig(cfg)
 | RFC 8593 name | Description | `Config` field | Option | Default | Models |
 | --- | --- | --- | --- | --- | --- |
 | R_v | Initial target rate | `TargetBitrate` | `WithInitialTargetBitrate` | 1 Mbps | statistical, perfect |
-| FPS | Frame rate | `FPS` | `WithFramesPerSecond` | 30 | statistical, perfect |
+| FPS | Initial frame rate | `FPS` | `WithFramesPerSecond` | 30 | statistical, perfect |
 | R_min, R_max | Initial rate range, changed at runtime by `SetRateRange` | `RMin`, `RMax` | `WithRateRange` | 150 kbps, 1.5 Mbps | statistical, perfect |
 | tau_v | Encoder reaction latency | `ReactionLatency` | `WithReactionLatency` | 200 ms | statistical |
 | K_d | Transient burst duration in frames | `BurstFrames` | `WithBurstFrames` | 8 | statistical |

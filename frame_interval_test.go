@@ -6,14 +6,14 @@ import (
 )
 
 func TestFrameInterval(t *testing.T) {
-	for _, fps := range []int{30, 60} {
+	for _, fps := range []float64{30, 60} {
 		g := newTestGenerator(t, WithFramesPerSecond(fps), WithScaleT(0))
 		want := time.Second / time.Duration(fps)
 		if got := g.FrameInterval(); got != want {
-			t.Errorf("fps=%d: FrameInterval() = %v, want %v", fps, got, want)
+			t.Errorf("fps=%v: FrameInterval() = %v, want %v", fps, got, want)
 		}
 		if got := g.Next(epoch).Duration; got != want {
-			t.Errorf("fps=%d: Next().Duration = %v, want %v", fps, got, want)
+			t.Errorf("fps=%v: Next().Duration = %v, want %v", fps, got, want)
 		}
 	}
 }

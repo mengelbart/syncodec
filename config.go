@@ -43,8 +43,9 @@ type Config struct {
 	// [RMin, RMax]. Default: 1 Mbps.
 	TargetBitrate int
 
-	// FPS is the frame rate. Default: 30.
-	FPS int
+	// FPS is the initial frame rate in frames per second, at most 1e9.
+	// Default: 30.
+	FPS float64
 
 	// ReactionLatency is the encoder reaction latency tau_v, the minimum
 	// interval between two applied rate changes. Zero applies every
@@ -59,8 +60,8 @@ type Config struct {
 	BurstFrameSize int
 
 	// BurstFrameSizeFactor sets K_B to this multiple of the reference frame
-	// size B0 = R_v/8/FPS of the new target rate. Zero means unset.
-	// Default: 0.
+	// size B0 = R_v/8/FPS at the current target rate and frame rate. Zero
+	// means unset. Default: 0.
 	BurstFrameSizeFactor float64
 
 	// ScaleT is SCALE_t, the scale of the zero-mean Laplacian distribution
@@ -180,8 +181,8 @@ func (c Config) Validate() error {
 	if c.TargetBitrate <= 0 {
 		add(fmt.Errorf("initial target bitrate must be positive, got %d", c.TargetBitrate))
 	}
-	if c.FPS <= 0 {
-		add(fmt.Errorf("frames per second must be positive, got %d", c.FPS))
+	if !validFPS(c.FPS) {
+		add(fmt.Errorf("frames per second must be in (0, 1e9], got %v", c.FPS))
 	}
 	if c.ReactionLatency < 0 {
 		add(fmt.Errorf("reaction latency must not be negative, got %v", c.ReactionLatency))
@@ -235,7 +236,7 @@ func WithInitialTargetBitrate(bps int) Option {
 }
 
 // WithFramesPerSecond sets Config.FPS.
-func WithFramesPerSecond(fps int) Option {
+func WithFramesPerSecond(fps float64) Option {
 	return func(c *Config) { c.FPS = fps }
 }
 

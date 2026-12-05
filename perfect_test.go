@@ -49,7 +49,7 @@ func TestPerfectGeneratorExactLongTermRate(t *testing.T) {
 	for _, tc := range cases {
 		g := newTestPerfectGenerator(t,
 			WithRateRange(1, testRMax),
-			WithFramesPerSecond(tc.fps),
+			WithFramesPerSecond(float64(tc.fps)),
 			WithInitialTargetBitrate(tc.rate),
 		)
 		const seconds = 3600
