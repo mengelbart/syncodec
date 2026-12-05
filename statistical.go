@@ -23,6 +23,9 @@ var _ Generator = (*StatisticalGenerator)(nil)
 // A frame rate change takes effect at the next frame, independent of tau_v,
 // and does not enter the transient state.
 //
+// With a positive KeyFrameInterval, periodic key frames start a transient
+// period like RequestKeyFrame does. Every key frame restarts the GOP.
+//
 // A skipped frame drops its byte budget. A pending key frame request, a
 // transient period and its K_B frame wait for the next frame that is not
 // skipped.
@@ -53,6 +56,9 @@ type StatisticalGenerator struct {
 
 	// number of frames to skip
 	skipFrames int
+
+	// frames until the next periodic key frame
+	untilKeyFrame int
 
 	// sequence number of the next frame
 	seq uint64
@@ -258,6 +264,9 @@ func (g *StatisticalGenerator) Next(now time.Duration) Frame {
 		g.obs.OnFrame(f)
 		return f
 	}
+	if g.cfg.KeyFrameInterval > 0 && g.untilKeyFrame == 0 {
+		g.keyFrameRequested = true
+	}
 	if g.keyFrameRequested {
 		g.keyFrameRequested = false
 		g.startBurst(now)
@@ -275,6 +284,7 @@ func (g *StatisticalGenerator) Next(now time.Duration) Frame {
 		f.Size = g.transientFrameSize()
 		f.KeyFrame = g.remainingBurstFrames == g.cfg.BurstFrames
 		g.remainingBurstFrames--
+		g.advanceGOP(f.KeyFrame)
 		// Transient frames get interval noise but no size noise.
 		f.Duration = g.noisedInterval()
 		g.obs.OnFrame(f)
@@ -285,9 +295,22 @@ func (g *StatisticalGenerator) Next(now time.Duration) Frame {
 	}
 
 	f.Size = g.clampFrameSize(g.referenceFrameSize() * (1 - g.frameSizeNoiser.noise()))
+	g.advanceGOP(false)
 	f.Duration = g.noisedInterval()
 	g.obs.OnFrame(f)
 	return f
+}
+
+// advanceGOP updates the frames until the next periodic key frame after a
+// frame that is a key frame if key is set.
+func (g *StatisticalGenerator) advanceGOP(key bool) {
+	switch {
+	case g.cfg.KeyFrameInterval == 0:
+	case key:
+		g.untilKeyFrame = g.cfg.KeyFrameInterval - 1
+	case g.untilKeyFrame > 0:
+		g.untilKeyFrame--
+	}
 }
 
 // burstFrameSizeBytes returns K_B in bytes.

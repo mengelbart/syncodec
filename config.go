@@ -122,6 +122,13 @@ type Config struct {
 	// ScaleBurstFrameSize scales a fixed BurstFrameSize by the pixel count
 	// of the current resolution relative to Resolution. Default: false.
 	ScaleBurstFrameSize bool
+
+	// KeyFrameInterval is the GOP length in frames. If positive, the first
+	// frame and every frame KeyFrameInterval frames after the previous key
+	// frame start a transient period with a K_B sized key frame. Skipped
+	// frames do not count. RFC 8593 models only on-demand key frames.
+	// Default: 0, no periodic key frames.
+	KeyFrameInterval int
 }
 
 // DefaultConfig returns the RFC 8593 example parameters with a seed from the
@@ -222,6 +229,9 @@ func (c Config) Validate() error {
 	}
 	if c.Resolution.Width <= 0 || c.Resolution.Height <= 0 {
 		add(fmt.Errorf("resolution must be positive, got %v", c.Resolution))
+	}
+	if c.KeyFrameInterval < 0 {
+		add(fmt.Errorf("key frame interval must not be negative, got %d", c.KeyFrameInterval))
 	}
 	return errors.Join(errs...)
 }
@@ -331,4 +341,10 @@ func WithFrameSizeNoise(d Distribution) Option {
 // WithFrameIntervalNoise sets Config.FrameIntervalNoise.
 func WithFrameIntervalNoise(d Distribution) Option {
 	return func(c *Config) { c.FrameIntervalNoise = d }
+}
+
+// WithKeyFrameInterval sets Config.KeyFrameInterval, the GOP length in
+// frames.
+func WithKeyFrameInterval(frames int) Option {
+	return func(c *Config) { c.KeyFrameInterval = frames }
 }

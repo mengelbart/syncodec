@@ -57,6 +57,7 @@ func TestConfigValidate(t *testing.T) {
 		{"burst frame size above fs_max", func(c *Config) { c.BurstFrameSize = 2_000_000 }},
 		{"zero resolution width", func(c *Config) { c.Resolution.Width = 0 }},
 		{"negative resolution height", func(c *Config) { c.Resolution.Height = -1 }},
+		{"negative key frame interval", func(c *Config) { c.KeyFrameInterval = -1 }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

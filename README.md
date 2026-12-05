@@ -9,6 +9,7 @@ Two models are implemented:
   Frame sizes and frame intervals deviate from their reference values by noise, zero-mean Laplacian by default.
   Rate changes take effect after the encoder reaction latency tau_v, and a large rate change or a key frame request starts a transient period of K_d frames that begins with a K_B sized frame.
   Target rates are clamped to [R_min, R_max] and frame sizes to [fs_min, fs_max].
+  Optional periodic key frames (`KeyFrameInterval`, off by default) start the same transient period every GOP.
 - **Perfect model** (`PerfectGenerator`): frames at a constant frame rate whose sizes add up to exactly the target rate.
   Rate changes take effect immediately and key frame requests are ignored.
 
@@ -125,6 +126,7 @@ g, err := syncodec.NewStatisticalGeneratorFromConfig(cfg)
 | | Receiver of model events | `Observer` | `WithObserver` | nil | statistical, perfect |
 | | Distribution of the frame size noise, overrides SCALE_B | `FrameSizeNoise` | `WithFrameSizeNoise` | nil, Laplacian with SCALE_B | statistical |
 | | Distribution of the frame interval noise, overrides SCALE_t | `FrameIntervalNoise` | `WithFrameIntervalNoise` | nil, Laplacian with SCALE_t | statistical |
+| | GOP length in frames. If positive, the first frame and every frame this many frames after the previous key frame is a key frame. Skipped frames do not count | `KeyFrameInterval` | `WithKeyFrameInterval` | 0, off | statistical |
 
 Rates are in bit per second and sizes in bytes.
 

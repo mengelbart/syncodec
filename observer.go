@@ -50,8 +50,8 @@ type Observer interface {
 	// OnStateChange is called when the model enters state s at time at. A
 	// transient period starts when a rate change above the burst threshold
 	// or a rate change that switches the resolution takes effect, or when
-	// Next serves a key frame request, and ends at the
-	// time of its last frame. A burst that restarts during a transient
+	// Next serves a key frame request or a periodic key frame, and ends at
+	// the time of its last frame. A burst that restarts during a transient
 	// period causes no event. A model starts in StateSteady without an
 	// event.
 	OnStateChange(at time.Duration, s State)
