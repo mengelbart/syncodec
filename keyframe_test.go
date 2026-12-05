@@ -132,12 +132,12 @@ func TestStatisticalCodecRateRange(t *testing.T) {
 
 func TestPerfectCodecInterfaceExtensions(t *testing.T) {
 	c := newTestPerfectCodec(t, nopWriter{})
-	c.SetTargetBitrate(2_000_000)
-	if got := c.GetRequestedTargetBitrate(); got != 2_000_000 {
-		t.Errorf("requested = %v, want 2000000", got)
+	c.SetTargetBitrate(1_200_000)
+	if got := c.GetRequestedTargetBitrate(); got != 1_200_000 {
+		t.Errorf("requested = %v, want 1200000", got)
 	}
 	c.RequestKeyFrame()
-	if lo, hi := c.RateRange(); lo != 0 || hi != math.MaxInt {
-		t.Errorf("RateRange = [%v, %v], want [0, MaxInt]", lo, hi)
+	if lo, hi := c.RateRange(); lo != defaultRMin || hi != defaultRMax {
+		t.Errorf("RateRange = [%v, %v], want [%v, %v]", lo, hi, defaultRMin, defaultRMax)
 	}
 }
