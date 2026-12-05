@@ -106,7 +106,9 @@ type StatisticalCodec struct {
 	frameSizeNoiser     noiser
 	frameDurationNoiser noiser
 
-	done chan struct{}
+	startOnce sync.Once
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 type StatisticalCodecOption func(*StatisticalCodec) error
@@ -304,9 +306,16 @@ func (c *StatisticalCodec) transientFrameSize() int {
 	return max(1, int(math.Round(rest)))
 }
 
-// Run starts the StatisticalCodec
-func (c *StatisticalCodec) Start() {
+// Start runs the encoder loop and blocks until Close is called. See
+// Codec.Start.
+func (c *StatisticalCodec) Start() error {
+	first := false
+	c.startOnce.Do(func() { first = true })
+	if !first {
+		return ErrAlreadyStarted
+	}
 	timer := time.NewTimer(c.frameInterval())
+	defer timer.Stop()
 	var tauTimer <-chan time.Time
 	for {
 		select {
@@ -330,13 +339,13 @@ func (c *StatisticalCodec) Start() {
 			}
 
 		case <-c.done:
-			return
+			return nil
 		}
 	}
 }
 
-// Close stops and closes the StatisticalCodec
+// Close stops the encoder loop. It is safe to call multiple times.
 func (c *StatisticalCodec) Close() error {
-	close(c.done)
+	c.closeOnce.Do(func() { close(c.done) })
 	return nil
 }

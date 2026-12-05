@@ -14,7 +14,9 @@ type PerfectCodec struct {
 	targetBitrateBps  int
 	fps               int
 
-	done chan struct{}
+	startOnce sync.Once
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 func NewPerfectCodec(writer FrameWriter, targetBitrateBps int) *PerfectCodec {
@@ -40,9 +42,17 @@ func (c *PerfectCodec) SetTargetBitrate(r int) {
 	c.targetBitrateBps = r
 }
 
-func (c *PerfectCodec) Start() {
+// Start runs the encoder loop and blocks until Close is called. See
+// Codec.Start.
+func (c *PerfectCodec) Start() error {
+	first := false
+	c.startOnce.Do(func() { first = true })
+	if !first {
+		return ErrAlreadyStarted
+	}
 	frameInterval := time.Second / time.Duration(c.fps)
 	ticker := time.NewTicker(frameInterval)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
@@ -51,12 +61,13 @@ func (c *PerfectCodec) Start() {
 				Duration: frameInterval,
 			})
 		case <-c.done:
-			return
+			return nil
 		}
 	}
 }
 
+// Close stops the encoder loop. It is safe to call multiple times.
 func (c *PerfectCodec) Close() error {
-	close(c.done)
+	c.closeOnce.Do(func() { close(c.done) })
 	return nil
 }

@@ -1,9 +1,13 @@
 package syncodec
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
+
+// ErrAlreadyStarted is returned by Start if the codec was started before.
+var ErrAlreadyStarted = errors.New("codec already started")
 
 type Frame struct {
 	Content  []byte
@@ -17,7 +21,14 @@ func (f Frame) String() string {
 type Codec interface {
 	GetTargetBitrate() int
 	SetTargetBitrate(int)
-	Start()
+
+	// Start runs the encoder loop and blocks until Close is called. Frames
+	// are written from the goroutine calling Start, so WriteFrame must not
+	// block for long. Close does not interrupt a pending WriteFrame. Start
+	// may be called only once and returns ErrAlreadyStarted otherwise.
+	Start() error
+
+	// Close stops the encoder loop. It is safe to call Close multiple times.
 	Close() error
 }
 
